@@ -783,3 +783,5 @@ fig.savefig(
 )
 plt.show()
 plt.close(fig)
+
+# %%
