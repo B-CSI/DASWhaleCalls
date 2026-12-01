@@ -187,7 +187,7 @@ print(
 
 # %% Filtering the data:
 data = SigFilt_HP(data,fs,nfilt,fmin_filt)
-dadatata_dec = SigFilt_LP(data,fs,nfilt,fmax_filt)
+data = SigFilt_LP(data,fs,nfilt,fmax_filt)
 data, _ = CMremover(data)
 
 # %% REPRESENTING THE DATA
@@ -506,7 +506,7 @@ with open(
     f.write(f"\n# File 1: {os.path.basename(file_1)}")
     f.write(f"\n# File 2: {os.path.basename(file_2)}")
     f.write(
-        f"\n#output_file: "
+        f"\n# output_file: "
         f"{output_filename}\n"
     )
 

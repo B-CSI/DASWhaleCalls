@@ -10,7 +10,7 @@ FontSize = 16
 output_results = "./results"    # Output
 # KVP CONFIGURATION [used by 0_KVP_application_demo.py]:
 fmin_filt = 10.0                # Bandpass filtering min [Hz]
-fmax_filt = 40.0                # Bandpass filtering max [Hz]
+fmax_filt = 30.0                # Bandpass filtering max [Hz]
 nfilt = 4                       # Bandpass filter order
 wavelet = "morlet"              # Wavelet configuration
 freqmax = 25.0                  # Maximum central frequency [Hz]
@@ -22,8 +22,8 @@ jump = 2.0                      # Jump detection threshold
 mingap = 1.0                    # Minimum temporal gap between consecutive 
 nbands = 2                      # Number of frequency bands required for grouping
 w0 = 2 * 5.3364                 # Dimensionless central frequency parameter
-fmin_filt = 16                  # Lower frequency bound of the KVP analysis [Hz]
-fmax_filt = 27                  # Upper frequency bound of the KVP analysis [Hz]
+fmin_LB = 16                    # Lower frequency bound of the KVP analysis [Hz]
+fmax_HB = 28                    # Upper frequency bound of the KVP analysis [Hz]
 # DBSCAN PARAMETERS [used by 1_KVP_clustering_fitting_demo.py]
 c_sound = 1500                  # [m/s]
 eps_m = 500                     # [m]
@@ -40,6 +40,21 @@ fit_grid_size = 500
 early_time_weight = 20
 early_time_weight_power = 10
 refit_time_threshold = 0.5      # [s]
+# NOTE CHARACTERIZATION PARAMETERS [used by 2_Note_characterization_features_demo]:
+Signal_Tw = 4 #8
+Signal_Tw_before = 0.5
+NFFT_freq = 64 #Fpeak # If 100 Fres=1Hz
+NFFT_temp = 32 #ToA
+overlap_bin = 0.85 
+ThPeak_temp = 0.6
+ThPeak_freq = 0.6
+Note_Tw = 1.2
+Note_Tw_before = 0.6
+SignalSNR_Tw = 4
+SignalSNR_Tw_before = 1
+note_decay_th = 0.4 #~-8dB
+Fdur_sigma = 1.5
+Tdur_sigma = 1.5
 # POSITIONING PARAMETERS [used by 3_Note_localization_demo]:
 dx_res = 25                     # [m]
 dy_res = 25                     # [m]
