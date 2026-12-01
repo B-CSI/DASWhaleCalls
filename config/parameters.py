@@ -41,6 +41,7 @@ early_time_weight = 20
 early_time_weight_power = 10
 refit_time_threshold = 0.5      # [s]
 # NOTE CHARACTERIZATION PARAMETERS [used by 2_Note_characterization_features_demo]:
+fs_params = 100 # [Hz]
 Signal_Tw = 4 #8
 Signal_Tw_before = 0.5
 NFFT_freq = 64 #Fpeak # If 100 Fres=1Hz
@@ -50,6 +51,7 @@ ThPeak_temp = 0.6
 ThPeak_freq = 0.6
 Note_Tw = 1.2
 Note_Tw_before = 0.6
+Note_Tw_after = Note_Tw - Note_Tw_before
 SignalSNR_Tw = 4
 SignalSNR_Tw_before = 1
 note_decay_th = 0.4 #~-8dB

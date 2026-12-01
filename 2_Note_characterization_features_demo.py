@@ -23,6 +23,21 @@ from src.signal_functions import (
     CMremover
 )
 
+from src.utils import LinFit
+
+from src.spectrogram_analysis import (
+    spectrogram_resolution, 
+    NFFTselector, 
+    spectrogram_analysis_nfft, 
+    pltSpect, 
+    PSDpeak_finder, 
+    PSDcut, 
+    PSD_CenterMass
+)
+
+from src.signalFunctions import SigCut, SignalDecay
+
+
 SCRIPT_NAME = "2_Note_characterization_features_demo.py"
 # %% Load KVP picks
 csv_path = os.path.join(".","data_example","2024_01_13_07h57m44s_HDAS_SAFE_DASWhaleCalls_example_selectedKVPpicks.csv")
@@ -178,9 +193,9 @@ print(
     ).isoformat(),
 )
 # %% Filtering the data:
-data = SigFilt_HP(data,fs,nfilt,fmin_filt)
-data = SigFilt_LP(data,fs,nfilt,fmax_filt)
-data, _ = CMremover(data)
+data_filt = SigFilt_HP(data,fs,nfilt,fmin_filt)
+data_filt = SigFilt_LP(data_filt,fs,nfilt,fmax_filt)
+data_filt, _ = CMremover(data_filt)
 
 # %% REPRESENTING THE DATA
 vmin, vmax = -0.5, 1
@@ -202,7 +217,7 @@ fig, (ax1, ax2) = plt.subplots(
 )
 
 im1 = ax1.imshow(
-    data,
+    data_filt,
     aspect="auto",
     cmap="jet",
     origin="lower",
@@ -216,7 +231,7 @@ cbar1 = fig.colorbar(im1, ax=ax1, pad=0.02)
 cbar1.set_label(r"Nanostrain (n$\epsilon$)")
 
 im2 = ax2.imshow(
-    data,
+    data_filt,
     aspect="auto",
     cmap="jet",
     origin="lower",
@@ -278,19 +293,20 @@ plt.show()
 
 # %% NC application:
 # FWnoteAnalysis output:
-note_df_columns = ['Note_T_toa', 'Note_Tdur_toa', 'Note_T_freq', 'Note_Tdur_freq', 
-                   'Note_F_toa', 'Note_Fdur_toa', 'Note_F_freq', 'Note_Fdur_freq', 
-                   'Note_Fmin_toa', 'Note_Fmax_toa', 'Note_Fmin_freq', 'Note_Fmax_freq',
-                   'Note_Emean_toa', 'Note_Estd_toa', 'Note_Emean_freq', 'Note_Estd_freq',
-                   'Note_DS_toa', 'Note_DSr_toa', 'Note_DS_freq', 'Note_DSr_freq',
-                   'Note_Tdcay', 'Note_SNR', 'sigfile'
+note_df_columns = ['Note_T_temp', 'Note_Tdur_temp', 'Note_T_freq', 'Note_Tdur_freq', 
+                   'Note_F_temp', 'Note_Fdur_temp', 'Note_F_freq', 'Note_Fdur_freq', 
+                   'Note_Fmin_temp', 'Note_Fmax_temp', 'Note_Fmin_freq', 'Note_Fmax_freq',
+                   'Note_Emean_temp', 'Note_Estd_temp', 'Note_Emean_freq', 'Note_Estd_freq',
+                   'Note_S_temp', 'Note_Sr_temp', 'Note_S_freq', 'Note_Sr_freq',
+                   'Note_Tdcay', 'Note_SNR'#, 'sigfile',
                    ]
 Results_df_columns = ['Channel', 'kvp_Fmin', 'kvp_Fmax', 'kvp_NBands', 'kvp_toa'] + note_df_columns
 Results_df_columns = Results_df_columns + ['cluster_id']
 
 Results_df = [] # one per kvp_file
-for cid, cluster in KVP_selected_picks.groupby("cluster_id"):
-    for index, row in cluster.iterrows():
+for cluster_id, cluster_df in KVP_selected_picks.groupby("cluster_id"):
+    cluster_df = cluster_df.sort_values(by="Channel", ascending=True)
+    for index, row in cluster_df.iterrows():
         # row.index
         # Index(['Channel', 'Distance_km', 'Number_bands', 
         # 'Lowest_band', 'Highest_band', 'time_rel', 'unix_time',
@@ -298,4 +314,120 @@ for cid, cluster in KVP_selected_picks.groupby("cluster_id"):
         # 'cluster_Xsize', 'cluster_Ysize', 'y0', 't0', 'vapp',
         # 'rmse', 'r2', 'n_points', 'n_removed'], dtype='str')
 
+        # raw_data[             time_arr]; unixtime_ini;    
+        # data[channel_indices, time_rel]; unix_time_start
+        kvp_data_ch = int(row['Channel'])
+        raw_signal = data_filt[kvp_data_ch - int(original_channel_start), :]
+        kvp_data_tpick = row['unix_time'] - unix_time_start
+
         from config.parameters import NFFT_temp, NFFT_freq
+
+        if fs != fs_params:
+            # print("Selecting new NFFT_temp and NFFT_freq:")
+            Tres_max, Fres_max, Fvalid_max = 0.5, 5, 20
+            NFFT_df = NFFTselector(fs, Tres_max, Fres_max, Fvalid_max, over=overlap_bin)
+            # valores referencia:
+            Tres_temp_ref, _, _ = spectrogram_resolution(NFFT=NFFT_temp, fs=fs_params, overlap=overlap_bin)
+            _, Fres_freq_ref, _ = spectrogram_resolution(NFFT=NFFT_freq, fs=fs_params, overlap=overlap_bin)
+            
+            NFFT_df['distance_temp'] = abs(NFFT_df['tbin_s'] - Tres_temp_ref) / Tres_temp_ref            
+            NFFT_temp = int(NFFT_df.loc[NFFT_df['distance_temp'].idxmin(), 'NFFT'])
+            
+            NFFT_df['distance_freq'] = abs(NFFT_df['fbin_Hz'] - Fres_freq_ref) / Fres_freq_ref            
+            NFFT_freq = int(NFFT_df.loc[NFFT_df['distance_freq'].idxmin(), 'NFFT'])
+    
+            print(f'New params: NFFT_temp={NFFT_temp}; NFFT_freq={NFFT_freq}')
+
+        try:
+            # Signal (Tw: 8s)
+            signal_t, signal = SigCut(raw_signal, fs, kvp_data_tpick-Signal_Tw_before, Signal_Tw, plotter=0)
+
+            # Median Absoulte Desviation (MAD) in Signal (temporal)
+            signal_mad = np.median(np.abs(signal - np.median(signal)))
+
+            # Signal Spectrograms (Tw: 8s):  
+            signal_tspect_temp, signal_fspect_temp, signal_psd_temp, signal_info_spect_temp = spectrogram_analysis_nfft(signal,fs,NFFT_temp,overlap=overlap_bin,plotter=0)
+            signal_tspect_temp = signal_tspect_temp + signal_t[0]
+            signal_tspect_freq, signal_fspect_freq, signal_psd_freq, signal_info_spect_freq = spectrogram_analysis_nfft(signal,fs,NFFT_freq,overlap=overlap_bin,plotter=0)
+            signal_tspect_freq = signal_tspect_freq + signal_t[0]
+
+            _, signal_temp_T, signal_temp_Tdur, _, _ = PSDpeak_finder(signal_psd_temp, signal_tspect_temp, signal_fspect_temp, signal_info_spect_temp, threshold=ThPeak_temp, fmin=fmin_LB, fmax=fmax_HB, plotter=0)
+                        
+            # Note (Tw:1.2s)        
+            note_t, note = SigCut(raw_signal,fs,signal_temp_T-Note_Tw_before,Note_Tw,plotter=0)
+
+            # Note decay:
+            note_abs_Tdecay = SignalDecay(note, note_t, note_decay_th, plotter=0)
+
+            # SNR calculation (temporal):
+            # SNR_mad = 10*np.log10(note_mad/signal_mad)
+            note_Amax = np.max(np.abs(note - np.median(note)))
+            SNR = 20*np.log10(note_Amax/signal_mad)          
+
+            # Signal Spectrograms (Tw: 1.2s; Fw: [Fmin_note,Fmax_note]): 
+            note_psd_temp, note_fspect_temp, note_tspect_temp = PSDcut(signal_psd_temp, signal_fspect_temp, signal_tspect_temp, tmin=signal_temp_T-Note_Tw_before, tmax=signal_temp_T+Note_Tw_after, fmin=fmin_LB, fmax=fmax_HB, plotter=0)
+            note_psd_freq, note_fspect_freq, note_tspect_freq = PSDcut(signal_psd_freq, signal_fspect_freq, signal_tspect_freq, tmin=signal_temp_T-Note_Tw_before, tmax=signal_temp_T+Note_Tw_after, fmin=fmin_LB, fmax=fmax_HB, plotter=0)
+
+            # Center of mass in Signal (continuous centroid: not exactly on a bin value)
+            note_temp_T, note_temp_Tdur, note_temp_F, note_temp_Fdur, note_temp_Fbins_note, note_temp_Fbins_dur_note, note_tspect_temp_Fbins, note_temp_Emean, note_temp_Estd  = PSD_CenterMass(note_psd_temp, note_tspect_temp, note_fspect_temp, Tdur_sigma, Fdur_sigma)
+            note_temp_T = note_temp_T + unix_time_start
+            S_temp_slope, S_temp_intercept, S_temp_fit, S_temp_fit_residuals, S_temp_fit_r2 = LinFit(note_tspect_temp_Fbins, note_temp_Fbins_note)
+
+            note_temp_Fmin, note_temp_Fmax = np.min(note_temp_Fbins_note), np.max(note_temp_Fbins_note)
+
+            note_freq_T, note_freq_Tdur, note_freq_F, note_freq_Fdur, note_freq_Fbins_note, note_freq_Fbins_dur_note, note_tspect_freq_Fbins, note_freq_Emean, note_freq_Estd = PSD_CenterMass(note_psd_freq, note_tspect_freq, note_fspect_freq, Tdur_sigma, Fdur_sigma)
+            note_freq_T = note_freq_T + unix_time_start
+            S_freq_slope, S_freq_intercept, S_freq_fit, S_freq_fit_residuals, S_freq_fit_r2 = LinFit(note_tspect_freq_Fbins, note_freq_Fbins_note)
+            
+            note_freq_Fmin, note_freq_Fmax = np.min(note_freq_Fbins_note), np.max(note_freq_Fbins_note)
+
+            row_data = {
+                'Channel': kvp_data_ch,
+                'kvp_Fmin': row['Lowest_band'],
+                'kvp_Fmax': row['Highest_band'],
+                'kvp_NBands': row['Number_bands'],
+                'kvp_toa': kvp_data_tpick + unix_time_start
+            }
+
+            Results_note = [note_temp_T,note_temp_Tdur, 
+                            note_freq_T,note_freq_Tdur,  
+                            note_temp_F, note_temp_Fdur, 
+                            note_freq_F, note_freq_Fdur, 
+                            note_temp_Fmin,note_temp_Fmax,
+                            note_freq_Fmin,note_freq_Fmax,
+                            note_temp_Emean,note_temp_Estd, 
+                            note_freq_Emean,note_freq_Estd,  
+                            S_temp_slope, S_temp_fit_r2,
+                            S_freq_slope, S_freq_fit_r2,
+                            note_abs_Tdecay, SNR]
+                
+            # Now append the note parameters to the dictionary using the note_columns
+            for col, value in zip(note_df_columns, Results_note[:len(note_df_columns)]):
+                row_data[col] = value
+                row_data['cluster_id'] = row['cluster_id']
+                
+            Results_df.append(row_data)
+        except Exception as e:
+            print(f"Error analysing event in cluster {cluster_id} (channel {kvp_data_ch}): {e}")
+
+Results_df = pd.DataFrame(data=Results_df, columns = Results_df_columns)
+
+# Output data saved as csv
+CSVname = os.path.basename(kvp_file).split('.')[0]+'_NC.csv'
+Results_df.to_csv(os.path.join(os.path.dirname(kvp_file),CSVname), sep=";", index=False)
+# --- Crear cabecera personalizada ---
+metadata = [
+    f"# Input: {os.path.basename(kvp_file)}",
+    f"# Output: {CSVname}",
+    f"# Creation: {dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat().replace('+00:00', 'Z')} by {script_name}",
+    "# ----------------------------------------"
+]
+params_line1 = f"# Tsigma={Tdur_sigma}; Fsigma={Fdur_sigma}"
+metadata.append(params_line1)
+with open(os.path.join(os.path.dirname(kvp_file),CSVname), 'w', encoding='utf-8') as f:
+    # Metadata:
+    for line in metadata:
+        f.write(line + "\n")
+    # Data:
+    Results_df.to_csv(f, sep=";", index=False)
+print('%s creted!' %CSVname)
