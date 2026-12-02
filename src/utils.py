@@ -2,6 +2,8 @@
 import re
 import pandas as pd
 import numpy as np
+import matplotlib.pyplot as plt
+import scipy as scp
 
 # %% read_csv_metadata function:
 def read_csv_metadata(csv_path):
@@ -129,3 +131,91 @@ def LinFit(x, y):
     r2 = 1 - ss_res / ss_tot if ss_tot != 0 else 0.0
 
     return slope, intercept, y_fit, residuals, r2
+
+# %% pltHist function:
+def pltHist(data, BinRes, prob=False, Ythreshold=np.nan, plotter=False):
+    '''
+    Create a histogram from given data.
+
+    Summary:
+    This function creates a histogram from the given data with specified bin resolution.
+    Optionally, it can plot the histogram and compute the percentage of samples within a threshold.
+
+    Parameters:
+    - data (numpy.ndarray): Data for the analysis.
+    - BinRes (float): Bin resolution for the histogram.
+    - prob (bool, optional): If True, the result is obtained in percentage (not in counts). Default is False.
+    - Ythreshold (float, optional): The percentage of samples into this threshold. Value should be between 0 and 100. Default is NaN.
+    - plotter (bool, optional): If True, plot the result histogram. Default is False.
+
+    Returns:
+    - Yvalue (numpy.ndarray): Histogram counts or percentages.
+    - Nbins (numpy.ndarray): Bin edges.
+    - nTh (float): Index of the threshold bin (if Ythreshold is provided).
+    - thVal (float): Percentage of samples up to the threshold (if Ythreshold is provided).
+
+    Application:
+    Yvalue, Nbins, nTh, thVal = pltHist(data, BinRes, prob, Ythreshold, plotter)
+
+    Dependencies:
+    - numpy: For array manipulation.
+    - matplotlib.pyplot: For plotting the histogram (if plotter is set to True).
+
+    Created/Last modified: 2025-02-06
+    '''
+    # Function implementation goes here  
+    Nbins = np.arange(0, np.max(data)+BinRes, BinRes) + BinRes/2
+    Yvalue=np.zeros(len(Nbins))
+    
+    # Data by data: OK but really SLOW
+    # for i in range(0,len(data)):
+    #     print('%i/%i' %(i+1,len(data)))
+    #     rest = np.abs(Nbins-data[i]).tolist()
+    #     indx = rest.index(np.min(rest)) 
+    #     Yvalue[indx] += 1
+       
+    # # Bin by bin: FASTER
+    # for i in range(0,len(Nbins)):
+    #     if i == 0:
+    #         Yvalue[i]=len(data[data<=Nbins[i]])
+    #     else:
+    #         Yvalue[i]=len(data[(data<=Nbins[i]) & (data>Nbins[i-1])])
+    
+    for i in range(0,len(Nbins)):
+        lim_down = Nbins[i]-BinRes/2
+        lim_up = Nbins[i]+BinRes/2
+        Yvalue[i] = len(data[(data > lim_down) & (data <= lim_up)])
+        
+    nTh = np.nan
+    thVal = np.nan
+    if prob: 
+        Yvalue=Yvalue/sum(Yvalue)*100
+    if prob != 0 & np.isnan(Ythreshold) == False:
+        Ycumsum=np.cumsum(Yvalue)
+        nTh = np.where(Ycumsum>=Ythreshold)[0][0]
+        thVal=Ycumsum[nTh]
+
+    if plotter: 
+        mu = np.sum(Yvalue * Nbins) / np.sum(Yvalue)
+        variance = np.sum(Yvalue * (Nbins - mu)**2) / np.sum(Yvalue)
+        sigma = np.sqrt(variance)
+        # print(f"Mean (mu): {mu}")
+        # print(f"Standard Deviation (sigma): {sigma}")
+        x_vals = np.linspace(Nbins[0], Nbins[-1], 1000)  # Generate x values for the Gaussian curve
+        gaussian_vals = scp.stats.norm.pdf(x_vals, mu, sigma) * np.sum(Yvalue) * BinRes  # Scale the Gaussian to match the histogram height
+         
+        plt.figure()
+        plt.xticks( rotation=35 )
+        plt.bar(Nbins,Yvalue,width=BinRes*.85)
+        plt.plot(x_vals, gaussian_vals, color='red', lw=2, label='$\mu$: %.1f ; $\sigma$: %.1f' %(mu,sigma))
+        if prob != 0 & np.isnan(Ythreshold) == False:
+            plt.axvline(Nbins[nTh]+BinRes/2,linestyle='--',color='red',label='The %.1f %% of samples are $\leq$ %.2f' %(thVal,Nbins[nTh]+BinRes/2))
+            plt.legend()            
+        if prob:
+            plt.ylabel('Samples [%]')
+        else: 
+            plt.ylabel('Samples [counts]')
+        plt.tight_layout()
+        plt.show()
+    
+    return Yvalue,Nbins,nTh,thVal

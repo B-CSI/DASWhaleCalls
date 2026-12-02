@@ -14,7 +14,6 @@ plot_config = PlotConfig()
 import matplotlib.dates as mdates
 from matplotlib.patches import Rectangle
 import matplotlib as mpl
-from matplotlib.ticker import FuncFormatter
 from datetime import datetime, timezone
 
 from src.signal_functions import (
@@ -29,14 +28,12 @@ from src.spectrogram_analysis import (
     spectrogram_resolution, 
     NFFTselector, 
     spectrogram_analysis_nfft, 
-    pltSpect, 
     PSDpeak_finder, 
     PSDcut, 
     PSD_CenterMass
 )
 
-from src.signalFunctions import SigCut, SignalDecay
-
+from src.signal_functions import SigCut, SignalDecay
 
 SCRIPT_NAME = "2_Note_characterization_features_demo.py"
 # %% Load KVP picks
@@ -404,7 +401,7 @@ for cluster_id, cluster_df in KVP_selected_picks.groupby("cluster_id"):
             # Now append the note parameters to the dictionary using the note_columns
             for col, value in zip(note_df_columns, Results_note[:len(note_df_columns)]):
                 row_data[col] = value
-                row_data['cluster_id'] = row['cluster_id']
+                row_data['cluster_id'] = int(row['cluster_id'])
                 
             Results_df.append(row_data)
         except Exception as e:
@@ -412,22 +409,21 @@ for cluster_id, cluster_df in KVP_selected_picks.groupby("cluster_id"):
 
 Results_df = pd.DataFrame(data=Results_df, columns = Results_df_columns)
 
-# Output data saved as csv
-CSVname = os.path.basename(kvp_file).split('.')[0]+'_NC.csv'
-Results_df.to_csv(os.path.join(os.path.dirname(kvp_file),CSVname), sep=";", index=False)
-# --- Crear cabecera personalizada ---
-metadata = [
-    f"# Input: {os.path.basename(kvp_file)}",
-    f"# Output: {CSVname}",
-    f"# Creation: {dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat().replace('+00:00', 'Z')} by {script_name}",
-    "# ----------------------------------------"
-]
-params_line1 = f"# Tsigma={Tdur_sigma}; Fsigma={Fdur_sigma}"
-metadata.append(params_line1)
-with open(os.path.join(os.path.dirname(kvp_file),CSVname), 'w', encoding='utf-8') as f:
-    # Metadata:
-    for line in metadata:
-        f.write(line + "\n")
-    # Data:
-    Results_df.to_csv(f, sep=";", index=False)
-print('%s creted!' %CSVname)
+# %% Save the CSV with the KVP picks selected:
+input_stem = os.path.splitext(os.path.basename(csv_path))[0]
+CSVname = input_stem + "_NoteFeatures.csv"
+output_file = os.path.join(output_results, CSVname)
+# Creation date
+creation_date = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+# Save CSV
+with open(output_file,"w",encoding="utf-8",newline="") as f:
+    f.write("# KVP SELECTED PICKS\n")
+    f.write(f"# created by {SCRIPT_NAME} ({creation_date})\n")
+    f.write(f"# Input: {os.path.basename(csv_path)}\n")
+    f.write(f"# Output: {CSVname}\n")
+    Results_df.to_csv(f,index=False,sep=";")
+
+print(f"\nCSV saved to: {output_file}")
+
+# %% Representing the results:
+

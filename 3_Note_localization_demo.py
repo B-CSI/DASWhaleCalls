@@ -455,8 +455,8 @@ for idx, (cluster, KVPpicks_cluster) in enumerate(tqdm(KVP_selected_picks.groupb
         metadata = [
             f"# Input: {os.path.basename(csv_path)}",
             f"# Output: {CSVname}",
-            "# ----------------------------------------",
-            "# Local tangent plane projection, Units: meters",
+             "# ----------------------------------------",
+             "# Local tangent plane projection, Units: meters",
             f"# Cluster: {int(cluster)}/{len(KVP_selected_picks['cluster_id'].unique())}"
         ]
         params_line1 = (

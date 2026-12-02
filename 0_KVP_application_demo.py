@@ -34,8 +34,7 @@ import os
 import numpy as np
 import matplotlib.pyplot as plt
 from datetime import datetime, timezone
-from obspy import Trace, UTCDateTime
-import pandas as pd
+from kvp import KVP
 
 from src.signal_functions import (
     SigFilt_HP,
@@ -47,11 +46,8 @@ from src.kvp_functions import (
     run_kvp_das,
 )
 
-
 from config.parameters import *
 plot_config = PlotConfig()
-
-from kvp import KVP
 
 SCRIPT_NAME = "0_KVP_application_demo.py.py"
 # %% LOAD AND CONCATENATE TWO HDF5 FILES
@@ -352,8 +348,8 @@ df_picks = run_kvp_das(
 # Reccomended selection: 
 df_picks = df_picks[
     # (df_picks["Number_bands"] <= 3) &
-    (df_picks["Lowest_band"] >= fmin_filt) &
-    (df_picks["Highest_band"] <= fmax_filt)
+    (df_picks["Lowest_band"] >= fmin_LB) &
+    (df_picks["Highest_band"] <= fmax_HB)
 ]
 
 print("\n=== KVP DEBUG ===")
