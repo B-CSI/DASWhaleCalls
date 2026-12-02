@@ -39,7 +39,8 @@ from kvp import KVP
 from src.signal_functions import (
     SigFilt_HP,
     SigFilt_LP,
-    CMremover
+    CMremover,
+    spectrogram_analysis_nfft
 )
 
 from src.kvp_functions import (
@@ -49,7 +50,7 @@ from src.kvp_functions import (
 from config.parameters import *
 plot_config = PlotConfig()
 
-SCRIPT_NAME = "0_KVP_application_demo.py.py"
+SCRIPT_NAME = "0_KVP_application_demo.py"
 # %% LOAD AND CONCATENATE TWO HDF5 FILES
 file_1 = os.path.join(
     ".",
@@ -195,10 +196,30 @@ title_str = (
     ).strftime("%Y-%m-%dT%H:%M:%S.%f")[:22] + "Z"
 )
 
-fig, ax = plt.subplots(figsize=(12, 7))
+# Channel selected for the spectrogram panel
+channel = 750
+signal = data[channel,:].astype(np.float64)
+NFFT_spect = 512
+
+# SPECTROGRAM OF THE SELECTED CHANNEL
+tspect, fspect, psd, info_spect = spectrogram_analysis_nfft(signal, fs, NFFT_spect, overlap_bin, plotter=False)
+NFFT_s, tbin_s, fbin_s, fvalid_s, over_s = info_spect
+psd_plot = psd.copy()
+psd_plot[np.isinf(psd_plot)] = np.nan
+fvalid_rows = fspect >= fvalid_s
+# PSDmin = np.nanmin(psd_plot[fvalid_rows, :])
+PSDmin = -40
+PSDmax = np.nanmax(psd_plot[fvalid_rows, :])
+
+# Figure: nanostrain heatmap (top) + channel spectrogram (bottom), shared time axis
+fig, (ax_data, ax_spec) = plt.subplots(
+    2, 1, figsize=(12, 9), sharex=True,
+    gridspec_kw={"height_ratios": [1, 1]},
+)
+
 vmin, vmax = -0.5, 1
 # Plot strain heatmap
-im = ax.imshow(
+im = ax_data.imshow(
     data,
     aspect="auto",
     cmap="jet",
@@ -213,30 +234,26 @@ im = ax.imshow(
     ],
 )
 # Figure formatting
-ax.set_title(
+ax_data.set_title(
     title_str,
     fontsize=plot_config.title_size,
     fontweight="bold"
 )
-ax.set_xlabel(
-    "Time [s]",
-    fontsize=plot_config.label_size
-)
-ax.set_ylabel(
+ax_data.set_ylabel(
     "Distance [km]",
     fontsize=plot_config.label_size
 )
-ax.tick_params(
+ax_data.tick_params(
     axis="both",
     which="major",
     labelsize=plot_config.tick_size
 )
-ax.tick_params(
+ax_data.tick_params(
     axis="both",
     which="minor",
     labelsize=plot_config.tick_size
 )
-ax.grid(
+ax_data.grid(
     True,
     linewidth=plot_config.grid_width,
     alpha=plot_config.grid_alpha
@@ -244,7 +261,7 @@ ax.grid(
 # Colorbar
 cbar = fig.colorbar(
     im,
-    ax=ax,
+    ax=ax_data,
 )
 cbar.set_label(
     "Strain",
@@ -253,6 +270,27 @@ cbar.set_label(
 cbar.ax.tick_params(
     labelsize=plot_config.tick_size
 )
+
+# Spectrogram panel
+orig_map = plt.colormaps.get_cmap("hot")
+reversed_map = orig_map.reversed()
+im_spec = ax_spec.pcolormesh(tspect, fspect, psd_plot, cmap=reversed_map, vmin=PSDmin, vmax=PSDmax, shading="auto")
+ax_spec.axhline(fvalid_s, color="black", linestyle="--", linewidth=2, label=f"$f_{{ok}}\\geq$ {fvalid_s:.0f} Hz")
+ax_spec.set_ylim(fmin_LB, fmax_HB)
+ax_spec.set_xlabel("Time [s]", fontsize=plot_config.label_size)
+ax_spec.set_ylabel("Frequency [Hz]", fontsize=plot_config.label_size)
+ax_spec.set_title(
+    f"DAS channel {channel} — {distance[channel] / 1e3:.2f} km | "
+    f"{NFFT_s}-NFFT (overlap: {int(over_s*100)}% ; f$_{{ok}}\\geq${fvalid_s:.0f} Hz)",
+    fontsize=plot_config.title_size,
+    fontweight="bold",
+)
+ax_spec.tick_params(axis="both", which="both", labelsize=plot_config.tick_size)
+ax_spec.legend(loc="upper right", fontsize=plot_config.legend_size)
+cbar_spec = fig.colorbar(im_spec, ax=ax_spec)
+cbar_spec.set_label("PSD [dB re 1A$^2$/Hz]", rotation=270, verticalalignment="baseline", fontsize=plot_config.label_size)
+cbar_spec.ax.tick_params(labelsize=plot_config.tick_size)
+
 # Save and display figure
 fig.tight_layout()
 fig.savefig(
@@ -260,8 +298,24 @@ fig.savefig(
     dpi=300,
     bbox_inches="tight",
 )
-# plt.show()
+plt.show()
 plt.close(fig)
+
+# OPTIONAL: time-domain signal of the selected channel (uncomment to plot)
+# fig, ax_sig = plt.subplots(figsize=(12, 4))
+# ax_sig.plot(time, signal, linewidth=0.8)
+# ax_sig.set_xlabel("Time [s]", fontsize=plot_config.label_size)
+# ax_sig.set_ylabel("Strain", fontsize=plot_config.label_size)
+# ax_sig.set_title(
+#     f"DAS channel {channel} — {distance[channel] / 1e3:.2f} km",
+#     fontsize=plot_config.title_size,
+#     fontweight="bold",
+# )
+# ax_sig.tick_params(axis="both", which="both", labelsize=plot_config.tick_size)
+# ax_sig.grid(True, linewidth=plot_config.grid_width, alpha=plot_config.grid_alpha)
+# fig.tight_layout()
+# plt.show()
+# plt.close(fig)
 
 # %% KVP CONFIGURATION
 # # Ricker:
@@ -301,39 +355,6 @@ kvp_picker = KVP(
     w0=w0,
     wavelet=wavelet,
 )
-
-# %% TEST SINGLE CHANNEL
-# channel = 750
-# signal = data[channel,:].astype(np.float64)
-
-# # FILTER SINGLE CHANNEL
-# signal = SigFilt_HP(signal,fs,nfilt,fmin_filt)
-# signal = SigFilt_LP(signal,fs,nfilt,fmax_filt)
-
-# # PLOT FILTERED CHANNEL
-# fig, ax = plt.subplots(figsize=(12, 7))
-# ax.plot(time,signal,linewidth=0.8)
-# ax.set_xlabel("Time [s]",fontsize=plot_config.label_size)
-# ax.set_ylabel("Strain",fontsize=plot_config.label_size)
-# ax.set_title(
-#     f"DAS channel {channel} — "
-#     f"{distance[channel] / 1e3:.2f} km",
-#     fontsize=plot_config.title_size,
-#     fontweight="bold"
-# )
-# ax.tick_params(
-#     axis="both",
-#     which="both",
-#     labelsize=plot_config.tick_size
-# )
-# ax.grid(
-#     True,
-#     linewidth=plot_config.grid_width,
-#     alpha=plot_config.grid_alpha
-# )
-# fig.tight_layout()
-# plt.show()
-# plt.close(fig)
 
 # %% RUN KVP
 df_picks = run_kvp_das(

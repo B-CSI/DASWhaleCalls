@@ -52,7 +52,27 @@ def spectrogram_resolution(NFFT, fs, overlap=0):
     return Tres, Fres, Fmin
 
 # %% NFFTselector function:
-def NFFTselector(fs,tbin_max,fbin_max,fvalid_min,over=0):
+def _nfft_incompatible_msg(fs,tbin_max,fbin_max,fvalid_min,over,NFFT_min,NFFT_max):
+    '''
+    Build an explicit error message for incompatible NFFTselector constraints,
+    reporting which input parameter sets the lower bound (fbin_max or fvalid_min)
+    and which sets the upper bound (tbin_max).
+    '''
+    NFFT_min_fbin = fs/fbin_max
+    NFFT_min_fvalid = 2*fs/fvalid_min
+    binding = "fbin_max" if NFFT_min_fbin >= NFFT_min_fvalid else "fvalid_min"
+    return (
+        'NFFTselector() incompatible constraints: required NFFT_min=%.1f '
+        '(set by %s) exceeds allowed NFFT_max=%.1f (set by tbin_max). '
+        'NFFT must be >= %.1f to satisfy fbin_max=%.1f Hz (needs >= %.1f) and '
+        'fvalid_min=%.1f Hz (needs >= %.1f), but <= %.1f to satisfy '
+        'tbin_max=%.6f s (over=%.2f). Relax %s, extend tbin_max, or reduce fs.'
+        %(NFFT_min,binding,NFFT_max,NFFT_min,
+          fbin_max,NFFT_min_fbin,fvalid_min,NFFT_min_fvalid,
+          NFFT_max,tbin_max,over,binding)
+    )
+
+def NFFTselector(fs,tbin_max,fbin_max,fvalid_min,over=0,base2=True,max_options=10):
     '''
     Study the appropriate NFFT values based on specified parameters.
 
@@ -62,6 +82,17 @@ def NFFTselector(fs,tbin_max,fbin_max,fvalid_min,over=0):
     - fbin_max (float): Maximum frequency resolution [Hz].
     - fvalid_min (float): Minimum valid frequency [Hz].
     - over (float, optional): Overlap factor. Defaults to 0.
+    - base2 (bool, optional): If True (default), restrict NFFT candidates to powers of
+      2. If False, allow any integer NFFT in the valid range for extreme cases. In free
+      mode the search uses a step cascade (5 -> 2 -> 1): the finest step that keeps the
+      candidate count within max_options is used; if even step 5 exceeds max_options,
+      only the max_options candidates closest to the input constraints are returned.
+    - max_options (int, optional): Maximum number of rows returned when base2 is False.
+      Forced to an even value (an odd input is incremented by 1). When the candidate
+      count exceeds it, the table is split in half: the closest half to the tbin limit
+      and the closest half to the fbin limit (all candidates still satisfy every
+      constraint). If the two halves overlap, fewer than max_options rows are returned.
+      Defaults to 10.
 
     Returns:
     - NFFT_df (pandas.DataFrame): DataFrame containing selected NFFT values and related parameters.
@@ -76,8 +107,11 @@ def NFFTselector(fs,tbin_max,fbin_max,fvalid_min,over=0):
     '''
     # Function implementation goes here
     if fbin_max > fvalid_min/4:
-        fbin_max = fvalid_min/4
-        print('NFFTselector() New fbin_max: %.1f Hz' %fbin_max)
+        print(
+            'NFFTselector() WARNING: fbin_max (%.1f Hz) > fvalid_min/4 (%.1f Hz). '
+            'Keeping fbin_max as requested (not restricting).'
+            %(fbin_max, fvalid_min/4)
+        )
 
     columns_name = ['NFFT','tbin_s','fbin_Hz','fmin_Hz']
     NFFT_df = []
@@ -88,10 +122,56 @@ def NFFTselector(fs,tbin_max,fbin_max,fvalid_min,over=0):
         NFFT_max = tbin_max*fs/(1-over)
     else:
         raise ValueError('The over value should be between 0 and 1')
-    NFFT_max_b2 = 2**(np.floor(np.log2(NFFT_max)))
     NFFT_min_fbin = fs/fbin_max
     NFFT_min_fvalid = 2*fs/fvalid_min
     NFFT_min = max(NFFT_min_fbin,NFFT_min_fvalid)
+
+    if not base2:
+        if max_options % 2 != 0:
+            max_options += 1
+        NFFT_lo = int(np.ceil(NFFT_min))
+        NFFT_hi = int(np.floor(NFFT_max))
+        if NFFT_lo > NFFT_hi:
+            raise ValueError(
+                _nfft_incompatible_msg(fs,tbin_max,fbin_max,fvalid_min,over,NFFT_min,NFFT_max)
+            )
+
+        def _dist_tbin(N):
+            return abs((N*(1-over)/fs - tbin_max)/tbin_max)
+
+        def _dist_fbin(N):
+            return abs((fs/N - fbin_max)/fbin_max)
+
+        def _valid(N):
+            tbin = N*(1-over)/fs
+            fbin = fs/N
+            fvalid = 2*fs/N
+            return (tbin <= tbin_max) and (fbin <= fbin_max) and (fvalid <= fvalid_min)
+
+        selected = None
+        for step in (5, 2, 1):
+            grid_start = int(np.ceil(NFFT_lo/step))*step
+            candidates = [N for N in range(grid_start, NFFT_hi+1, step) if _valid(N)]
+            if len(candidates) > max_options:
+                half = max_options//2
+                by_tbin = sorted(candidates, key=_dist_tbin)[:half]
+                by_fbin = sorted(candidates, key=_dist_fbin)[:half]
+                selected = sorted(set(by_tbin) | set(by_fbin))
+                break
+            elif step == 1:
+                selected = candidates
+        if selected is not None:
+            for NFFT in selected:
+                tbin = NFFT*(1-over)/fs
+                fbin = fs/NFFT
+                fvalid = 2*fs/NFFT
+                NFFT_df.append(dict(zip(columns_name,[NFFT,tbin,fbin,fvalid])))
+            NFFT_df = pd.DataFrame(data=NFFT_df, columns = columns_name)
+            if len(NFFT_df)<1:
+                raise ValueError('Error in the input parameters. Need to extend tbin_max (%.6f s), fbin_max (%.1f Hz), or fvalid_min(%.1f Hz). Otherwise see if the fs can be reduced. ' %(tbin_max,fbin_max,fvalid_min))
+            return NFFT_df
+
+    NFFT_max_b2 = 2**(np.floor(np.log2(NFFT_max)))
     NFFT_min_b2 = 2**(np.ceil(np.log2(NFFT_min)))
 
     NFFT = int(NFFT_min_b2)
@@ -104,7 +184,7 @@ def NFFTselector(fs,tbin_max,fbin_max,fvalid_min,over=0):
         NFFT = NFFT*2
     NFFT_df = pd.DataFrame(data=NFFT_df, columns = columns_name)
     if len(NFFT_df)<1:
-        raise ValueError('Error in the input parameters. Need to extend tbin_max (%.6f s), fbin_max (%.1f Hz), or fvalid_min(%.1f Hz). Otherwise see if the fs can be reduced. ' %(tbin_max,fbin_max,fvalid_min))
+        raise ValueError(_nfft_incompatible_msg(fs,tbin_max,fbin_max,fvalid_min,over,NFFT_min,NFFT_max))
     return  NFFT_df
 
 # %% Spectrogram_analysis_nfft function:

@@ -164,7 +164,11 @@ def pltHist(data, BinRes, prob=False, Ythreshold=np.nan, plotter=False):
     Created/Last modified: 2025-02-06
     '''
     # Function implementation goes here  
-    Nbins = np.arange(0, np.max(data)+BinRes, BinRes) + BinRes/2
+    # Bin range spans one BinRes beyond the data on each side:
+    # from floor(min - BinRes) to ceil(max + BinRes).
+    bin_start = np.floor((np.nanmin(data) - BinRes) / BinRes) * BinRes
+    bin_end = np.ceil((np.nanmax(data) + BinRes) / BinRes) * BinRes
+    Nbins = np.arange(bin_start, bin_end+BinRes, BinRes) + BinRes/2
     Yvalue=np.zeros(len(Nbins))
     
     # Data by data: OK but really SLOW
@@ -190,7 +194,7 @@ def pltHist(data, BinRes, prob=False, Ythreshold=np.nan, plotter=False):
     thVal = np.nan
     if prob: 
         Yvalue=Yvalue/sum(Yvalue)*100
-    if prob != 0 & np.isnan(Ythreshold) == False:
+    if prob and not np.isnan(Ythreshold):
         Ycumsum=np.cumsum(Yvalue)
         nTh = np.where(Ycumsum>=Ythreshold)[0][0]
         thVal=Ycumsum[nTh]
@@ -208,7 +212,7 @@ def pltHist(data, BinRes, prob=False, Ythreshold=np.nan, plotter=False):
         plt.xticks( rotation=35 )
         plt.bar(Nbins,Yvalue,width=BinRes*.85)
         plt.plot(x_vals, gaussian_vals, color='red', lw=2, label='$\mu$: %.1f ; $\sigma$: %.1f' %(mu,sigma))
-        if prob != 0 & np.isnan(Ythreshold) == False:
+        if prob and not np.isnan(Ythreshold):
             plt.axvline(Nbins[nTh]+BinRes/2,linestyle='--',color='red',label='The %.1f %% of samples are $\leq$ %.2f' %(thVal,Nbins[nTh]+BinRes/2))
             plt.legend()            
         if prob:

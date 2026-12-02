@@ -22,7 +22,7 @@ from src.signal_functions import (
     CMremover
 )
 
-from src.utils import LinFit
+from src.utils import LinFit, pltHist
 
 from src.spectrogram_analysis import (
     spectrogram_resolution, 
@@ -317,11 +317,9 @@ for cluster_id, cluster_df in KVP_selected_picks.groupby("cluster_id"):
         raw_signal = data_filt[kvp_data_ch - int(original_channel_start), :]
         kvp_data_tpick = row['unix_time'] - unix_time_start
 
-        from config.parameters import NFFT_temp, NFFT_freq
-
-        if fs != fs_params:
+        if not np.isclose(fs, fs_params):
+            from config.parameters import NFFT_temp, NFFT_freq
             # print("Selecting new NFFT_temp and NFFT_freq:")
-            Tres_max, Fres_max, Fvalid_max = 0.5, 5, 20
             NFFT_df = NFFTselector(fs, Tres_max, Fres_max, Fvalid_max, over=overlap_bin)
             # valores referencia:
             Tres_temp_ref, _, _ = spectrogram_resolution(NFFT=NFFT_temp, fs=fs_params, overlap=overlap_bin)
@@ -424,6 +422,92 @@ with open(output_file,"w",encoding="utf-8",newline="") as f:
     Results_df.to_csv(f,index=False,sep=";")
 
 print(f"\nCSV saved to: {output_file}")
+
+# %% Feature histograms (per cluster + global)
+feat_bases = ['Note_Tdur', 'Note_F', 'Note_Fdur', 'Note_S']
+feat_binres = [0.001, 0.25, 0.25, 0.5]
+feat_units = ['[s]', '[Hz]', '[Hz]', '[-]']
+
+cluster_ids_sorted = np.sort(Results_df["cluster_id"].unique())
+show_legend = len(cluster_ids_sorted) <= 10
+
+
+def _format_hist_axes(ax, xlabel, title):
+    ax.set_xlabel(xlabel, fontsize=plot_config.label_size)
+    ax.set_ylabel("Samples [counts]", fontsize=plot_config.label_size)
+    ax.set_title(title, fontsize=plot_config.title_size, fontweight="bold")
+    ax.tick_params(axis="both", which="major", labelsize=plot_config.tick_size)
+    ax.tick_params(axis="both", which="minor", labelsize=plot_config.tick_size)
+    ax.grid(True, linewidth=plot_config.grid_width, alpha=plot_config.grid_alpha)
+
+
+for base, BinRes, unit in zip(feat_bases, feat_binres, feat_units):
+    col_temp = base + "_temp"
+    col_freq = base + "_freq"
+
+    # --- Per-cluster figure (overlaid histograms, counts) ---
+    fig, (axT, axF) = plt.subplots(1, 2, figsize=(13, 5))
+    for ax, method, col in ((axT, "temp", col_temp), (axF, "freq", col_freq)):
+        for cid in cluster_ids_sorted:
+            vals = Results_df.loc[
+                Results_df["cluster_id"] == cid, col
+            ].dropna().values
+            if len(vals) == 0:
+                continue
+            mu = np.mean(vals)
+            std = np.std(vals)
+            Yvalue, Nbins, _, _ = pltHist(vals, BinRes, prob=False, plotter=False)
+            color = cluster_colors.get(int(cid), None)
+            ax.bar(
+                Nbins, Yvalue, width=BinRes * 0.85,
+                color=color, alpha=0.5,
+                label=f"C{int(cid)}: $\\mu$={mu:.2f}, $\\sigma$={std:.2f}",
+            )
+        _format_hist_axes(ax, f"{base} {unit}", f"{base} ({method})")
+        if show_legend:
+            ax.legend(
+                fontsize=plot_config.legend_size,
+                frameon=True, loc="best",
+            )
+    fig.suptitle(
+        f"{base} by cluster | {len(cluster_ids_sorted)} clusters",
+        fontsize=plot_config.title_size, fontweight="bold",
+    )
+    fig.tight_layout(rect=[0, 0, 1, 0.95])
+    fig.savefig(
+        os.path.join(output_results, f"8_NoteFeat_{base}.png"),
+        dpi=150, bbox_inches="tight",
+    )
+    plt.show()
+    plt.close(fig)
+
+    # --- Global figure (all values, percentages) ---
+    fig, (axT, axF) = plt.subplots(1, 2, figsize=(13, 5))
+    for ax, method, col in ((axT, "temp", col_temp), (axF, "freq", col_freq)):
+        vals = Results_df[col].dropna().values
+        mu = np.mean(vals)
+        std = np.std(vals)
+        Yvalue, Nbins, _, _ = pltHist(vals, BinRes, prob=True, plotter=False)
+        ax.bar(Nbins, Yvalue, width=BinRes * 0.85, color="tab:blue", alpha=0.8)
+        _format_hist_axes(
+            ax,
+            f"{base} {unit}",
+            f"{base} ({method})\n"
+            f"{len(cluster_ids_sorted)} clusters | "
+            f"$\\mu$={mu:.2f}, $\\sigma$={std:.2f}",
+        )
+        ax.set_ylabel("Samples [%]", fontsize=plot_config.label_size)
+    fig.suptitle(
+        f"{base} - all clusters | {len(cluster_ids_sorted)} clusters",
+        fontsize=plot_config.title_size, fontweight="bold",
+    )
+    fig.tight_layout()
+    fig.savefig(
+        os.path.join(output_results, f"8_NoteFeat_{base}_ALL.png"),
+        dpi=150, bbox_inches="tight",
+    )
+    plt.show()
+    plt.close(fig)
 
 # %% Representing the results:
 

@@ -57,6 +57,9 @@ SignalSNR_Tw_before = 1
 note_decay_th = 0.4 #~-8dB
 Fdur_sigma = 1.5
 Tdur_sigma = 1.5
+Tres_max = 100e-3   # [s]
+Fres_max = 5        # [Hz]
+Fvalid_max = 10     # [Hz]
 # POSITIONING PARAMETERS [used by 3_Note_localization_demo]:
 dx_res = 25                     # [m]
 dy_res = 25                     # [m]
