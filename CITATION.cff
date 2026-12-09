@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "An End-to-End Workflow for Fin Whale Song Detection, Note Characterization, and Localization with Distributed Acoustic Sensing"
+type: article
+authors:
+  - family-names: "Diego-Tortosa"
+    given-names: "Dídac"
+  - family-names: "Romagosa"
+    given-names: "Miriam"
+  - family-names: "Ugalde"
+    given-names: "Arantza"
+  - family-names: "Latorre"
+    given-names: "Hugo"
+  - family-names: "Ventosa"
+    given-names: "Sergi"
+  - family-names: "García"
+    given-names: "Jose E."
+  - family-names: "Villaseñor"
+    given-names: "Antonio"
+year: 2026
+eprint: "2608.02387"
+eprint-type: arxiv
+doi: "https://doi.org/10.48550/arXiv.2608.02387"
+url: "https://arxiv.org/abs/2608.02387"

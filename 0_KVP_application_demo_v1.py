@@ -667,11 +667,14 @@ with open(
         f"# created by {SCRIPT_NAME} ({creation_date})\n"
     )
 
-    f.write("\n# === CONCATENATED HDF5 ===")
-    f.write(f"\n# File 1: {os.path.basename(file_list[0])}")
-    f.write(f"\n# File 2: {os.path.basename(file_list[-1])}")
     f.write(
-        f"\n# output_file: "
+        f"\n# input_dir: {input_dir}\n"
+    )
+    f.write(
+        f"# n_input_files: {len(file_list)}\n"
+    )
+    f.write(
+        f"# output_file: "
         f"{output_filename}\n"
     )
 

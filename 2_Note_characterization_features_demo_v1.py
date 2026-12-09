@@ -465,7 +465,7 @@ for base, BinRes, unit in zip(feat_bases, feat_binres, feat_units):
     )
     fig.tight_layout(rect=[0, 0, 1, 0.95])
     fig.savefig(
-        os.path.join(output_results, f"8_NoteFeat_{base}.png"),
+        os.path.join(output_results, f"8_NoteFeat_{base.replace("Note_", "")}.png"),
         dpi=150, bbox_inches="tight",
     )
     plt.show()
@@ -493,7 +493,7 @@ for base, BinRes, unit in zip(feat_bases, feat_binres, feat_units):
     )
     fig.tight_layout(rect=[0, 0, 1, 0.95])
     fig.savefig(
-        os.path.join(output_results, f"8_NoteFeat_{base}_ALL.png"),
+        os.path.join(output_results, f"8_NoteFeat_{base.replace("Note_", "")}_ALL.png"),
         dpi=150, bbox_inches="tight",
     )
     plt.show()
