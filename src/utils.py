@@ -1,9 +1,49 @@
 # %% Libraries
+import os
 import re
+from typing import Optional
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
 import scipy as scp
+
+# %% files_list_creator function:
+def files_list_creator(
+    folder: str,
+    filesList_extension: str = "",
+    filesList_contains: Optional[str] = None,
+) -> list:
+    """
+    Create a list of files inside a folder (and its subfolders) that match
+    a given extension and contain specific substrings in their names.
+
+    Parameters
+    ----------
+    folder : str
+        Path to the root folder to search.
+    filesList_extension : str
+        File extension to filter by (e.g. ".h5", ".csv"). If empty, no
+        extension filtering is applied.
+    filesList_contains : str | None
+        Substring that must be present in the filename. If None, no
+        substring filtering is applied.
+
+    Returns
+    -------
+    list
+        List of full file paths that match the specified criteria.
+    """
+    filesList = []
+
+    for root, dirs, files in os.walk(folder):
+        for file in files:
+            if filesList_extension and not file.endswith(filesList_extension):
+                continue
+            if filesList_contains and filesList_contains not in file:
+                continue
+            filesList.append(os.path.join(root, file))
+
+    return filesList
 
 # %% read_csv_metadata function:
 def read_csv_metadata(csv_path):

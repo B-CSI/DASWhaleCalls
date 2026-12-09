@@ -65,7 +65,13 @@ def run_kvp_das(
 
     for array_index, channel in iterator:
 
-        signal = data[array_index, :].astype(np.float64)
+        # KVP requires float64 traces (kvp/filter.py casts to np.double).
+        # Cast explicitly and ensure C-contiguity so downstream filters do not
+        # silently keep a lower-precision or non-contiguous buffer.
+        signal = np.ascontiguousarray(
+            data[array_index, :],
+            dtype=np.float64,
+        )
 
         # Filter the complete concatenated signal
         # signal, _ = CMremover(signal)

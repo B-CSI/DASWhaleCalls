@@ -17,7 +17,7 @@ import datetime as dt
 
 SCRIPT_NAME = "3_Note_localization_demo.py"
 # %% Load KVP picks
-csv_path = os.path.join(".","data_example","2024_01_13_07h57m44s_HDAS_SAFE_DASWhaleCalls_example_selectedKVPpicks.csv")
+csv_path = os.path.join(".","data_example","2024_01_13_07h58m34s_HDAS_SAFE_DASWhaleCalls_example_selectedKVPpicks.csv")
 KVP_selected_picks = pd.read_csv(csv_path,sep=";",comment="#")
 
 print("\n=== KVP SELECTED PICKS ===")
@@ -366,7 +366,7 @@ for idx, (cluster, KVPpicks_cluster) in enumerate(tqdm(KVP_selected_picks.groupb
         color="red",
         marker="*",
         linestyle="",
-        label=f"Best: {misfit_s[best_idx]:.3f}s",
+        label=f"Min MAE ({misfit_s[best_idx]*1000:.2f} ms)",
     )
     cbar = fig.colorbar(sc, ax=ax)
     cbar.set_label(
@@ -414,6 +414,11 @@ for idx, (cluster, KVPpicks_cluster) in enumerate(tqdm(KVP_selected_picks.groupb
         axis="both",
         which="minor",
         labelsize=plot_config.tick_size,
+    )
+    ax.legend(
+        fontsize=plot_config.legend_size,
+        loc="upper left",
+        frameon=True,
     )
     ax.grid(
         True,
@@ -483,7 +488,8 @@ for idx, (cluster, KVPpicks_cluster) in enumerate(tqdm(KVP_selected_picks.groupb
 Results_df = pd.DataFrame(Results_df, columns=Results_df_columns)
 
 # %% Reading the csv files to (re-)create the Results_df
-base_path = "results/2024_01_13_07h57m44s_HDAS_SAFE_DASWhaleCalls_example_selectedKVPpicks_NoteLoc_cluster"
+CSVbase = os.path.basename(csv_path).split('.')[0]
+base_path = os.path.join(output_results, f"{CSVbase}_NoteLoc_cluster")
 dfs = []
 for cluster in range(6):
     filename = f"{base_path}{cluster}.csv"

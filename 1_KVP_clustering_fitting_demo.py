@@ -14,7 +14,7 @@ plot_config = PlotConfig()
 
 SCRIPT_NAME = "1_KVP_clustering_fitting_demo.py"
 # %% Load KVP picks
-csv_path = os.path.join(".","data_example","2024_01_13_07h57m44s_HDAS_SAFE_DASWhaleCalls_example.csv")
+csv_path = os.path.join(".","data_example","2024_01_13_07h58m34s_HDAS_SAFE_DASWhaleCalls_example.csv")
 CSVfile_raw_data = pd.read_csv(csv_path,sep=";",comment="#")
 print("\n=== KVP PICKS ===")
 print(f"Loaded: {csv_path}")
