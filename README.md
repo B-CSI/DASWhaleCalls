@@ -51,6 +51,11 @@ the other.
 > does **not** write any PNG: it shows the key figures inline only. Both always save their CSV
 > data products.
 
+> **Extra notebook section — interpretation.** Beyond the data products, the notebook ends
+> with an interpretation section: from the song's localization results it roughly estimates the
+> fin whale's **swimming speed** (range, in km/h) and **direction** (e.g., S → N), as a simple
+> sanity check of the localization.
+
 ---
 
 ## Repository structure
