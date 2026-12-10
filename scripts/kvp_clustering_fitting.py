@@ -367,7 +367,7 @@ def KVPpicks_noise_filter(
             fontweight="bold",
         )
         ax.set_xlabel("Time [s]", fontsize=plt_config.label_size)
-        ax.set_ylabel("Distance [m]", fontsize=plt_config.label_size)
+        ax.set_ylabel("Distance along the cable [m]", fontsize=plt_config.label_size)
         ax.tick_params(
             axis="both",
             which="both",
@@ -1471,7 +1471,7 @@ def KVPpicks_clustering(
         )
 
         ax.set_ylabel(
-            "Distance [m]",
+            "Distance along the cable [m]",
             fontsize=plt_config.label_size,
         )
 
@@ -2025,7 +2025,7 @@ def KVPpicks_Hfitting(
         )
 
         ax.set_ylabel(
-            "Distance [m]",
+            "Distance along the cable [m]",
             fontsize=plt_config.label_size,
         )
 
