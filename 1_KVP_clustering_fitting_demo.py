@@ -91,7 +91,7 @@ KVP_raw_picks["y"] = KVP_raw_picks["Channel"] * dist_ch
 from scripts.kvp_clustering_fitting import KVPpicks_noise_filter
 KVP_raw_picks_filt, KVP_noise_picks = KVPpicks_noise_filter(
     KVP_raw_picks,
-    time_window=0.15,     # [s]
+    time_window=0.05,     # [s]
     min_span_m=10000.0,   # [m]
     min_picks=30,
     plotter=True,
