@@ -1,24 +1,34 @@
+
 cff-version: 1.2.0
-message: "If you use this software, please cite it as below."
-title: "An End-to-End Workflow for Fin Whale Song Detection, Note Characterization, and Localization with Distributed Acoustic Sensing"
-type: article
+message: "If you use this software, please cite the research article below."
+
+# Metadata of the software repository
+title: "DASWhaleCalls"
+type: software
 authors:
   - family-names: "Diego-Tortosa"
     given-names: "Dídac"
-  - family-names: "Romagosa"
-    given-names: "Miriam"
-  - family-names: "Ugalde"
-    given-names: "Arantza"
-  - family-names: "Latorre"
-    given-names: "Hugo"
-  - family-names: "Ventosa"
-    given-names: "Sergi"
   - family-names: "García"
     given-names: "Jose E."
-  - family-names: "Villaseñor"
-    given-names: "Antonio"
-year: 2026
-eprint: "2608.02387"
-eprint-type: arxiv
-doi: "https://doi.org/10.48550/arXiv.2608.02387"
-url: "https://arxiv.org/abs/2608.02387"
+
+# Preferred citation: the associated research article
+preferred-citation:
+  type: article
+  title: "An End-to-End Workflow for Fin Whale Song Detection, Note Characterization, and Localization with Distributed Acoustic Sensing"
+  authors:
+    - family-names: "Diego-Tortosa"
+      given-names: "Dídac"
+    - family-names: "Romagosa"
+      given-names: "Miriam"
+    - family-names: "Ugalde"
+      given-names: "Arantza"
+    - family-names: "Latorre"
+      given-names: "Hugo"
+    - family-names: "Ventosa"
+      given-names: "Sergi"
+    - family-names: "García"
+      given-names: "Jose E."
+    - family-names: "Villaseñor"
+      given-names: "Antonio"
+  year: 2026
+  doi: "10.48550/arXiv.2608.02387"
