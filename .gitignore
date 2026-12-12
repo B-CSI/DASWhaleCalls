@@ -24,6 +24,7 @@ venv.bak/
 # Logs and temporary files
 *.log
 *.tmp
+*.temp
 
 # Jupyter Notebook
 .ipynb_checkpoints/
