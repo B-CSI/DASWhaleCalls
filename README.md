@@ -176,6 +176,6 @@ Thank you for helping keep this project open, transparent, and beneficial for ev
 ---
 
 ## Planned release
-
+- [ ] Refactor and clean up the existing scripts by moving all reusable functions into their corresponding modules within the `src/` directory, improving code organization, maintainability, and modularity.
 - [ ] Develop an automated, command-line-based execution pipeline to run the complete analysis workflow without manual intervention, enabling scheduled execution (e.g., through cron) for quasi-real-time data processing.
 - [ ] Create `v1.0.0`: A stable and documented release containing the final implementation associated with the accepted scientific article. This release will incorporate any additional analyses or features included in the final manuscript.
