@@ -14,6 +14,17 @@ appreciated (see [`CITATION.cff`](CITATION.cff)).
 
 ---
 
+
+## Repository branches
+
+This repository currently maintains two main development branches:
+
+- **`main`**: Contains the implementation and analyses associated with the scientific manuscript.
+- **`develop`**: Dedicated to the development and testing of additional features, analyses, and improvements that extend the original implementation.
+
+New developments are initially implemented and tested in `develop`. Once validated, relevant changes may be merged into `main`, particularly if they contribute to improving or extending the scientific results presented in the manuscript.
+
+
 ## Workflow
 
 The complete workflow is **exemplified end to end in the notebook
@@ -161,3 +172,10 @@ making the corresponding source code available and preserving the license and co
 notices.
 
 Thank you for helping keep this project open, transparent, and beneficial for everyone.
+
+---
+
+## Planned release
+
+- [ ] Develop an automated, command-line-based execution pipeline to run the complete analysis workflow without manual intervention, enabling scheduled execution (e.g., through cron) for quasi-real-time data processing.
+- [ ] Create `v1.0.0`: A stable and documented release containing the final implementation associated with the accepted scientific article. This release will incorporate any additional analyses or features included in the final manuscript.
