@@ -7,6 +7,7 @@ from dataclasses import dataclass
 dist_ch = 10                    # [m]
 fs = 100 # [Hz]
 FontSize = 16
+input_dir = "./data_example"    # Input
 output_results = "./results"    # Output
 # KVP CONFIGURATION [used by 0_KVP_application_demo.py]:
 fmin_filt = 10.0                # Bandpass filtering min [Hz]
