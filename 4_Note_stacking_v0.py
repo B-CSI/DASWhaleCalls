@@ -671,6 +671,91 @@ def plot_pilot_spectrogram(cluster_id, pilot, fs, fmin, fmax, plot_config, outpu
     plt.close(fig)
 
 
+def plot_stack_snr_by_cluster(summary, stack_method, plot_config, output_dir):
+    """Stack SNR against cluster id, one axis per stacking estimator.
+
+    This is the cross-cluster view of the three numbers printed in the legend of the envelope
+    panel of plot_instantaneous_attributes, which is the only place they were shown before. That
+    panel draws one cluster at a time, so the estimator comparison existed only inside a single
+    cluster's figure and could not be read across clusters.
+
+    One axis per estimator rather than three series on one axis. The three do not share a range:
+    measured over the 12 example clusters, mean spans 12.8-40.3 dB and median 12.3-43.0 dB, while
+    pws spans 19.8-81.8 dB. On a shared axis pws would stretch the scale and flatten the other two
+    into the bottom third, which is exactly the comparison worth reading. Separate axes give each
+    its own autoscaled range at no cost, since there is one panel per estimator anyway.
+
+    Only the median line is drawn, and deliberately NOT the +-1 std band that
+    plot_feature_by_cluster uses. The measured coefficient of variation of snr_stack_dB within one
+    estimator is 28.5 % (median stack), against 1.9-12.3 % for the note descriptors those figures
+    plot, and most of that spread is not the note: corr(snr_stack_dB, log10 n_used) = 0.80 over
+    the 12 clusters, so 64 % of the variance is the size of the stack, which raises the peak by
+    roughly sqrt(N) while lowering the stack's own pre-event MAD. A +-1 std band around a median
+    would therefore look like a note-property envelope while mostly describing how many traces
+    each cluster contributed. n_used is printed next to each cluster by the cell that calls this.
+
+    Parameters
+    ----------
+    summary : pandas.DataFrame
+        Concatenated per-stack summary, all estimators, as read from 4_note_stacking_summary.csv.
+    stack_method : str
+        Estimator named in the suptitle as the one the run treats as primary.
+    plot_config : config.parameters.PlotConfig
+        Font sizes.
+    output_dir : str
+        Where to write the PNG.
+
+    Returns
+    -------
+    None
+
+    Notes
+    -----
+    The y label is short and unrotated on purpose. A rotated label is as tall as the text is long,
+    and the long form ("Stack SNR 20 log10(peak / MAD pre-event) [dB]") measures ~430 px against
+    this figure's 690 px canvas; the long labels cut the y axis off in two earlier cross-cluster
+    figures and tight_layout cannot shrink a label. The full definition goes in the suptitle.
+    """
+    figure, axes = plt.subplots(1, 3, figsize=(16.0, 4.6))
+    for axis, name in zip(axes, STACK_METHODS):
+        frame = summary.loc[summary["stack"] == name].sort_values("cluster_id")
+        values = pd.to_numeric(frame["snr_stack_dB"], errors="coerce")
+        median = float(values.median())
+        positions = np.arange(len(frame))
+        axis.axhline(median, color="black", linewidth=0.9, linestyle="--",
+                     label=f"median {median:.2f} dB")
+        axis.plot(positions, values, "o-", color="tab:blue", markersize=6,
+                  linewidth=0.9, zorder=3)
+        axis.set_xticks(positions)
+        axis.set_xticklabels([str(int(c)) for c in frame["cluster_id"]])
+        axis.set_xlabel("cluster id", fontsize=plot_config.label_size)
+        axis.set_ylabel("Stack SNR [dB]", fontsize=plot_config.label_size)
+        axis.set_title(f"{name} stack", fontsize=plot_config.label_size - 2, loc="center")
+        axis.grid(True, linewidth=plot_config.grid_width, alpha=plot_config.grid_alpha)
+        axis.tick_params(axis="both", labelsize=plot_config.tick_size)
+        axis.legend(fontsize=plot_config.legend_size, loc="best")
+        # Name the thinnest and fullest stacks: they are what explains most of the spread.
+        if not frame["n_used"].empty:
+            thin = frame.loc[frame["n_used"].idxmin()]
+            full = frame.loc[frame["n_used"].idxmax()]
+            axis.text(0.5, -0.30,
+                      f"n used: {int(thin['n_used'])} (cluster {int(thin['cluster_id'])}) to "
+                      f"{int(full['n_used'])} (cluster {int(full['cluster_id'])})",
+                      transform=axis.transAxes, ha="center", va="top",
+                      fontsize=plot_config.legend_size, style="italic")
+
+    figure.suptitle(
+        f"Stack SNR per cluster, 20 log10(peak / pre-event MAD) - primary estimator: "
+        f"{stack_method}\n"
+        "each axis has its own scale: pws is not three times cleaner than median, it has a "
+        "different amplitude law (see peak_over_max_pre)",
+        fontsize=plot_config.title_size,
+    )
+    figure.tight_layout(rect=(0, 0, 1, 0.88))
+    figure.savefig(os.path.join(output_dir, "Stack_SNR_by_cluster.png"), dpi=150)
+    plt.close(figure)
+
+
 # %% CROSS-CLUSTER FEATURE COMPARISON
 # Both figures below are built from the per-stack summary table, not from the waveforms, so they
 # can be redrawn from the CSV alone. They answer one question: which descriptors are stable enough
@@ -1869,5 +1954,39 @@ for i, cluster_id in enumerate(polarity_clusters):
     agreement = float((signs[1:] == signs[:-1]).mean()) if signs.size > 1 else float("nan")
     print(f"    cluster {int(cluster_id):2d}  {signs.size:4d} traces  "
           f"{int((signs < 0).sum()):4d} inverted  agreement {agreement:.3f}")
+
+# %% STACK SNR PER CLUSTER
+# The three SNR values that the envelope panel of plot_instantaneous_attributes only ever showed
+# one cluster at a time, drawn across all clusters, one axis per stacking estimator.
+#
+# This cell reads 4_note_stacking_summary.csv, which the GLOBAL TABLES cell has just written, and
+# recomputes nothing. Like the polarity map and the two cross-cluster figures it can be re-run on
+# its own from the CSV alone.
+summary_csv = os.path.join(OUTPUT_ROOT, "4_note_stacking_summary.csv")
+if ONLY_CLUSTER is not None:
+    # Same condition as GLOBAL TABLES: with one cluster there is no "per cluster" to plot, and a
+    # 1-point series with a median line through it would look like a result.
+    print(f"\nONLY_CLUSTER = {ONLY_CLUSTER}: the stack SNR figure needs every cluster, skipped.")
+elif not os.path.exists(summary_csv):
+    print(f"\n{summary_csv} does not exist: run the cluster loop and the GLOBAL TABLES cell first.")
+else:
+    snr_summary = pd.read_csv(summary_csv)
+    plot_stack_snr_by_cluster(snr_summary, das_params.stack_method, plot_config, OUTPUT_ROOT)
+
+    # The figure is honest about the estimator difference but not about WHY the clusters differ,
+    # because that is not a note property. Print the correlation so the reader of the PNG is not
+    # left reading a stack-size trend as a signal-strength one.
+    print(f"\nStack SNR per cluster written to "
+          f"{os.path.join(OUTPUT_ROOT, 'Stack_SNR_by_cluster.png')}")
+    for name in STACK_METHODS:
+        frame = snr_summary.loc[snr_summary["stack"] == name]
+        snr = pd.to_numeric(frame["snr_stack_dB"], errors="coerce")
+        n_used = pd.to_numeric(frame["n_used"], errors="coerce")
+        print(f"  {name:>7}: median {snr.median():6.2f} dB  range [{snr.min():6.2f}, "
+              f"{snr.max():6.2f}]  CV {100.0 * snr.std() / snr.mean():4.1f}%")
+        if snr.notna().sum() >= 3 and n_used.notna().sum() >= 3:
+            correlation = float(np.corrcoef(snr, np.log10(n_used))[0, 1])
+            print(f"           corr with log10(n used) {correlation:+.3f}"
+                  f"  ->  {100.0 * correlation ** 2:.0f}% of this spread is stack size, not the note")
 
 # %%
