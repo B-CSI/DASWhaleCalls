@@ -25,6 +25,7 @@ import os
 
 # Third-party libraries
 import matplotlib.pyplot as plt
+from matplotlib.colors import ListedColormap
 from matplotlib.patches import Rectangle
 import numpy as np
 import pandas as pd
@@ -83,7 +84,30 @@ from src.note_stacking import (
 )
 from src.stacking import instantaneous_attributes
 
-SCRIPT_NAME = "4_Note_stacking.py"
+SCRIPT_NAME = "4_Note_stacking_v0.py"
+
+# Output layout. Everything this script writes goes under one directory named after the
+# script, inside das_params.output_results, so a run is self-contained and cannot mix with
+# the output of the other pipeline stages that share ./results.
+#
+# Three levels, and the split is by what a figure SHOWS, not by where in the file it is
+# written:
+#   ALIGNED_FIG_DIR  the three figures about how the traces were aligned and whether the
+#                    stack can be trusted (Horne fig. 6, delay/stack, trace-trace cc).
+#   PILOT_FIG_DIR    the two figures about the shape of the stacked pilot itself
+#                    (Horne fig. 7, and its spectrogram as context).
+#   OUTPUT_ROOT      everything that is not a per-cluster alignment or pilot view: the picks
+#                    overview, the cross-cluster figures, the polarity map, the CSVs.
+#
+# These directories are created here and not in config.parameters because that module is
+# shared by all five pipeline stages and owns only ./results itself (its line 181).
+# exist_ok=True is what keeps every cell re-runnable in a kernel with state.
+OUTPUT_ROOT = os.path.join(
+    das_params.output_results, os.path.splitext(SCRIPT_NAME)[0])
+ALIGNED_FIG_DIR = os.path.join(OUTPUT_ROOT, "aligned_traces_and_correlation")
+PILOT_FIG_DIR = os.path.join(OUTPUT_ROOT, "pilot_waveform_features")
+for _output_directory in (OUTPUT_ROOT, ALIGNED_FIG_DIR, PILOT_FIG_DIR):
+    os.makedirs(_output_directory, exist_ok=True)
 
 # Set to a cluster id to work on that cluster alone in an interactive session.
 # None means "every cluster", which is what the batch run uses.
@@ -103,11 +127,16 @@ STACK_COLOURS = {"mean": "tab:blue", "median": "tab:orange", "pws": "tab:red"}
 
 
 def plot_cluster_overview(cluster_id, data_filt, time_rel, distance, cluster_picks,
-                          fs, plot_config):
+                          fs, plot_config, output_dir):
     """Time-distance view of the filtered array with the cluster's picks on it.
 
     Saves and closes the figure; returns nothing. Nothing in this file calls plt.show():
     see the note at the end of the cluster loop.
+
+    output_dir : str
+        Directory for the PNG. This one goes in OUTPUT_ROOT, not in a per-cluster figure
+        subdirectory: it shows the whole array and where the cluster sits in it, which is
+        the overview a reader needs before any of the alignment figures.
     """
     vmin, vmax = -0.5, 1
     extent = [time_rel[0], time_rel[-1], distance[0] * 1e-3, distance[-1] * 1e-3]
@@ -154,7 +183,7 @@ def plot_cluster_overview(cluster_id, data_filt, time_rel, distance, cluster_pic
     ax.set_ylim(extent[2], extent[3])
     fig.tight_layout()
     fig.savefig(
-        os.path.join(das_params.output_results, f"4_note_cluster{cluster_id}_cluster_picks_overview.png"),
+        os.path.join(output_dir, f"Picks_overview_cluster{cluster_id}.png"),
         dpi=150,
     )
     plt.close(fig)
@@ -277,8 +306,7 @@ def plot_alignment_selection(cluster_id, aligned, selected, stack_channels, cc_v
     fig.tight_layout()
     fig.savefig(
         os.path.join(output_dir,
-                     f"4_note_cluster{cluster_id}_aligned_traces_and_correlation_marginal_"
-                     f"as_horne_et_al_2025_fig_6.png"),
+        f"Aligned_traces_and_correlation_marginal_cluster{cluster_id}.png"),
         dpi=150,
     )
     plt.close(fig)
@@ -397,7 +425,7 @@ def plot_delay_and_stack(cluster_id, delays, max_delay, stack_channels, aligned,
 
     fig.tight_layout()
     fig.savefig(
-        os.path.join(output_dir, f"4_note_cluster{cluster_id}_alignment_and_stack.png"),
+        os.path.join(output_dir, f"Alignment_and_stack_cluster{cluster_id}.png"),
         dpi=150,
     )
     plt.close(fig)
@@ -574,8 +602,7 @@ def plot_instantaneous_attributes(cluster_id, pilots, aligned, snr_single, stack
     fig.tight_layout()
     fig.savefig(
         os.path.join(output_dir,
-                     f"4_note_cluster{cluster_id}_instantaneous_attributes_of_the_pilot_"
-                     f"as_horne_et_al_2025_fig_7.png"),
+                     f"Instantaneous_attributes_cluster{cluster_id}.png"),
         dpi=150,
     )
     plt.close(fig)
@@ -609,8 +636,7 @@ def plot_cc_matrix(cluster_id, cc_matrix, stack_channels, selected, n_used, plot
     fig.tight_layout()
     fig.savefig(
         os.path.join(output_dir,
-                     f"4_note_cluster{cluster_id}_trace_trace_correlation_matrix_"
-                     f"quality_control.png"),
+                     f"Trace_correlation_matrix_cluster{cluster_id}.png"),
         dpi=150,
     )
     plt.close(fig)
@@ -639,7 +665,7 @@ def plot_pilot_spectrogram(cluster_id, pilot, fs, fmin, fmax, plot_config, outpu
     cbar.ax.tick_params(labelsize=plot_config.tick_size)
     fig.tight_layout()
     fig.savefig(
-        os.path.join(output_dir, f"4_note_cluster{cluster_id}_pilot_spectrogram.png"),
+        os.path.join(output_dir, f"Spectrogram_cluster{cluster_id}.png"),
         dpi=150,
     )
     plt.close(fig)
@@ -766,7 +792,7 @@ def plot_feature_scatter(summary, stack_method, plot_config, output_dir):
         fontsize=plot_config.title_size,
     )
     figure.tight_layout(rect=(0, 0, 1, 0.84))
-    figure.savefig(os.path.join(output_dir, "4_note_feature_scatter.png"), dpi=150)
+    figure.savefig(os.path.join(output_dir, "Feature_scatter.png"), dpi=150)
     plt.close(figure)
 
 
@@ -869,7 +895,7 @@ def plot_feature_by_cluster(summary, stack_method, plot_config, output_dir):
             fontsize=plot_config.title_size,
         )
         figure.tight_layout(rect=(0, 0, 1, 0.88))
-        figure.savefig(os.path.join(output_dir, f"4_note_features_by_cluster_{tag}.png"), dpi=150)
+        figure.savefig(os.path.join(output_dir, f"Features_by_cluster_{tag}.png"), dpi=150)
         plt.close(figure)
 
 
@@ -1052,7 +1078,7 @@ def plot_amplitude_test(amp, stack_method, plot_config, output_dir):
     # No tight_layout here, on purpose. It recomputes the vertical spacing from the artists it
     # knows about and overwrites the hspace set above, which puts the y-label overlap straight
     # back: measured 123 px and 82 px with it, zero without it.
-    figure.savefig(os.path.join(output_dir, "4_note_amplitude_type_test.png"), dpi=150)
+    figure.savefig(os.path.join(output_dir, "Note_amplitude_type_test.png"), dpi=150)
     plt.close(figure)
 
 
@@ -1420,29 +1446,30 @@ for cluster_id, cluster_picks in KVP_selected_picks.groupby("cluster_id"):
     # Each figure is a function of what it draws. They can be re-run here, one at a
     # time, without recomputing anything above.
     plot_cluster_overview(
-        cluster_id, data_filt, time_rel, distance, cluster_picks, fs, plot_config
+        cluster_id, data_filt, time_rel, distance, cluster_picks, fs, plot_config,
+        OUTPUT_ROOT,
     )
     plot_alignment_selection(
         cluster_id, aligned, selected, stack_channels, cc_values, pilots, stack_result,
         signal_t, n_stacking, n_used, das_params.cc_threshold, das_params.stack_method, plot_config,
-        das_params.output_results,
+        ALIGNED_FIG_DIR,
     )
     plot_delay_and_stack(
         cluster_id, delays, max_delay, stack_channels, aligned, selected, polarity,
         pilots, signal_t, n_stacking, n_used, n_rejected, cc_pair_median, note_centre,
-        note_tw, plot_config, das_params.output_results,
+        note_tw, plot_config, ALIGNED_FIG_DIR,
     )
     plot_instantaneous_attributes(
         cluster_id, pilots, aligned, snr_single, stack_channels, signal_t, fs,
         stack_stats, decay_stats, note_centre, note_tw, das_params.note_decay_th, das_params.note_decay_db,
-        das_params.decay_hold_s, das_params.stack_method, n_used, plot_config, das_params.output_results,
+        das_params.decay_hold_s, das_params.stack_method, n_used, plot_config, PILOT_FIG_DIR,
     )
     plot_cc_matrix(
         cluster_id, cc_matrix, stack_channels, selected, n_used, plot_config,
-        das_params.output_results,
+        ALIGNED_FIG_DIR,
     )
     plot_pilot_spectrogram(
-        cluster_id, pilot, fs, das_params.fmin_filt, das_params.fmax_filt, plot_config, das_params.output_results
+        cluster_id, pilot, fs, das_params.fmin_filt, das_params.fmax_filt, plot_config, PILOT_FIG_DIR
     )
 
     print(
@@ -1475,8 +1502,8 @@ def export_global_tables(channel_tables, summary_tables, amplitude_tables, stack
     all_channels = pd.concat(channel_tables, ignore_index=True)
     all_summary = pd.concat(summary_tables, ignore_index=True)
 
-    channels_csv = os.path.join(das_params.output_results, "4_note_stacking_channels.csv")
-    summary_csv = os.path.join(das_params.output_results, "4_note_stacking_summary.csv")
+    channels_csv = os.path.join(OUTPUT_ROOT, "4_note_stacking_channels.csv")
+    summary_csv = os.path.join(OUTPUT_ROOT, "4_note_stacking_summary.csv")
     all_channels.to_csv(channels_csv, index=False)
     all_summary.to_csv(summary_csv, index=False)
 
@@ -1546,8 +1573,8 @@ def export_global_tables(channel_tables, summary_tables, amplitude_tables, stack
 
     # Cross-cluster figures. Only reachable with every cluster, which is the same condition as
     # this function: a one-cluster figure of "spread across clusters" would be meaningless.
-    plot_feature_scatter(all_summary, stack_method, plot_config, das_params.output_results)
-    plot_feature_by_cluster(all_summary, stack_method, plot_config, das_params.output_results)
+    plot_feature_scatter(all_summary, stack_method, plot_config, OUTPUT_ROOT)
+    plot_feature_by_cluster(all_summary, stack_method, plot_config, OUTPUT_ROOT)
 
     all_amplitude = pd.concat(amplitude_tables, ignore_index=True)
     all_amplitude = all_amplitude.merge(
@@ -1573,10 +1600,10 @@ def export_global_tables(channel_tables, summary_tables, amplitude_tables, stack
     margin = (all_amplitude["dist_type1_hz"] - all_amplitude["dist_type2_hz"]).abs()
     all_amplitude["assignment_confident"] = margin >= 1.0
 
-    amplitude_csv = os.path.join(das_params.output_results, "4_note_amplitude.csv")
+    amplitude_csv = os.path.join(OUTPUT_ROOT, "4_note_amplitude.csv")
     all_amplitude.to_csv(amplitude_csv, index=False)
     print(f"\nPhysical amplitude table written to {amplitude_csv}")
-    plot_amplitude_test(all_amplitude, stack_method, plot_config, das_params.output_results)
+    plot_amplitude_test(all_amplitude, stack_method, plot_config, OUTPUT_ROOT)
 
     print("\nAmplitude test against Horne et al. 2025 (their Type 2 is the WEAKER call):")
     quiet = all_amplitude.loc[all_amplitude["note_over_bg"].idxmin()]
@@ -1629,5 +1656,218 @@ if ONLY_CLUSTER is None:
 else:
     print(f"\nONLY_CLUSTER = {ONLY_CLUSTER}: global CSVs not written, they would hold one "
           f"cluster.\nSet ONLY_CLUSTER = None for the full run.")
+
+# %% POLARITY MAP
+# One cell per (cluster x channel), coloured by the polarity the XNCC alignment applied.
+#
+# This cell reads 4_note_stacking_channels.csv, which the cell above has just written, and
+# KVP_selected_picks, which the LOAD KVP PICKS cell binds. It recomputes nothing, so it can be
+# re-run on its own from the CSV alone, like the two cross-cluster figures.
+#
+# What it is for. allow_polarity_flip is True and about half the selected traces arrive 180
+# degrees out of phase with the pilot, so they are inverted before entering the stack. This is
+# the only view that shows WHICH channels those are, cluster by cluster, against the channel
+# axis. Read it against the apex marker: if the flips were a propagation or directivity effect
+# they would be ordered along the channel axis and the map would show bands. It does not: the
+# field is salt and pepper, and neighbour sign agreement is 0.33-0.59 against the 0.50 expected
+# from a coin flip (measured over the 12 clusters, selected traces only). So the sign is a
+# stable property of each trace with NO spatial ordering along the cable. That is an open
+# question in its own right - see docs/4_note_readme.md - and this figure documents it, it does
+# not explain it. Do not adjust the figure to make structure appear.
+#
+# Two choices here are load-bearing and were established by measurement, not taste:
+#
+#   shading="nearest" is REQUIRED, not stylistic. The channel axis is sampled at only
+#   0.15-0.37 density within a cluster, so a cell is ~4 px wide at this figsize and dpi. With
+#   shading="flat" matplotlib interpolates the mask across the NaN neighbours of an isolated
+#   cell and erases it: measured, cluster 0 lost 149 of its 179 cells and cluster 11 lost all
+#   166. A map that silently drops two thirds of the traces is worse than no map.
+#
+#   A two-colour ListedColormap, not "coolwarm". coolwarm's midpoint is near white, which is
+#   the figure background, and the masked gaps are transparent, so on a 4 px cell "no pick on
+#   this channel" and "polarity neither +1 nor -1" become the same visible thing. Two saturated
+#   endpoints with vmin/vmax pinned to -1/+1 keep the mapping fixed whatever the frame holds.
+POLARITY_BLUE = "#2166ac"   # polarity +1, trace kept as recorded
+POLARITY_RED = "#b2182b"    # polarity -1, trace inverted for stacking
+# True plots the within-cluster channel RANK instead of the channel number. That removes the
+# 63-85% of the axis that is empty because no pick exists there, and gives a uniform square
+# mesh. Default False: the question this figure asks is spatial, so it should show true channel
+# positions and let the gaps be visible.
+polarity_map_compact = False
+
+polarity_map_cmap = ListedColormap([POLARITY_BLUE, POLARITY_RED])
+# Transparent, not white: the gaps must read as "no pick here", not as a third polarity.
+polarity_map_cmap.set_bad("none")
+
+channels_csv = os.path.join(OUTPUT_ROOT, "4_note_stacking_channels.csv")
+polarity_table = pd.read_csv(channels_csv)
+# Selected traces only: these are the ones that enter the stack, so they are the ones whose
+# polarity explains the stack amplitude. It also makes the map well defined - the 7 duplicate
+# (cluster, channel) rows in the CSV are all rejected traces, so every cell here is one
+# distinct channel and no aggregation rule is needed.
+polarity_frame = polarity_table.loc[polarity_table["selected"].astype(bool)].copy()
+if polarity_frame.empty:
+    raise RuntimeError(
+        f"{channels_csv}: no selected traces, the polarity map would be empty. "
+        "Run the cluster loop and the GLOBAL TABLES cell first."
+    )
+
+# The apex is the only physical reference available on this axis. y0 is in metres and is
+# constant within a cluster (nunique == 1 for all 12), so first() is exact, not an average.
+apex_channel = KVP_selected_picks.groupby("cluster_id")["y0"].first() / dx
+
+polarity_clusters = np.sort(polarity_frame["cluster_id"].unique())
+polarity_channels = np.sort(polarity_frame["channel"].unique())
+n_map_channels = polarity_channels.size
+n_map_clusters = polarity_clusters.size
+channel_column = {int(c): i for i, c in enumerate(polarity_channels)}
+cluster_row = {int(c): i for i, c in enumerate(polarity_clusters)}
+
+# +1 / -1 -> 1 / 0, so the colour index is explicit and NaN stays reserved for "no pick".
+map_grid = np.full((n_map_clusters, n_map_channels), np.nan)
+for row, column, sign in zip(
+        polarity_frame["cluster_id"], polarity_frame["channel"], polarity_frame["polarity"]):
+    map_grid[cluster_row[int(row)], channel_column[int(column)]] = 1.0 if sign > 0 else 0.0
+
+fig_pol, ax_pol = plt.subplots(figsize=(13.0, 5.2))
+if polarity_map_compact:
+    # One square per trace, no gaps. Cell width is then uniform, which is what makes the
+    # pattern readable, at the cost of no longer being a channel axis. The rank is just the
+    # position of the channel in that cluster's sorted channel list.
+    map_grid_compact = np.full((n_map_clusters, n_map_channels), np.nan)
+    cluster_channels_sorted = {
+        int(c): np.sort(
+            polarity_frame.loc[polarity_frame["cluster_id"] == c, "channel"].unique())
+        for c in polarity_clusters}
+    for row, column, sign in zip(
+            polarity_frame["cluster_id"], polarity_frame["channel"],
+            polarity_frame["polarity"]):
+        rank = int(np.where(cluster_channels_sorted[int(row)] == column)[0][0])
+        map_grid_compact[cluster_row[int(row)], rank] = 1.0 if sign > 0 else 0.0
+    n_plot = int(polarity_frame.groupby("cluster_id").size().max())
+    # shading="nearest" takes the CELL CENTRES, so X and Y have the same length as C's
+    # dimensions. matplotlib then builds the boundaries at the midpoints, which puts the outer
+    # half-cell outside the data range - harmless here, and it is the only combination that
+    # does not raise. Passing N+1 edges with "nearest" is a TypeError.
+    ax_pol.pcolormesh(
+        np.arange(n_plot, dtype=float) + 0.5, np.arange(n_map_clusters, dtype=float) + 0.5,
+        np.ma.masked_invalid(map_grid_compact[:, :n_plot]), cmap=polarity_map_cmap,
+        vmin=0.0, vmax=1.0, shading="nearest",
+    )
+    ax_pol.set_xticks(np.arange(n_plot) + 0.5)
+    ax_pol.set_xticklabels([])
+    ax_pol.set_xlabel(
+        f"channel rank within the cluster (compact: {n_plot} columns)",
+        fontsize=das_params.PlotConfig().label_size,
+    )
+else:
+    ax_pol.pcolormesh(
+        np.arange(n_map_channels, dtype=float) + 0.5,
+        np.arange(n_map_clusters, dtype=float) + 0.5,
+        np.ma.masked_invalid(map_grid), cmap=polarity_map_cmap, vmin=0.0, vmax=1.0,
+        shading="nearest",
+    )
+    # Ticks every 100 channels. The underlying channel axis is only ~25% populated, so a tick
+    # per channel would be unreadable and would imply data where none was picked.
+    tick_step = 100
+    tick_positions = [
+        channel_column[int(c)] for c in polarity_channels if c % tick_step == 0]
+    tick_values = [
+        int(polarity_channels[p]) for p in tick_positions]
+    ax_pol.set_xticks(np.asarray(tick_positions, dtype=float) + 0.5)
+    ax_pol.set_xticklabels([str(v) for v in tick_values])
+    ax_pol.set_xlabel("DAS channel", fontsize=das_params.PlotConfig().label_size)
+
+ax_pol.set_xlim(0.0, float(n_map_channels if not polarity_map_compact else n_plot))
+ax_pol.set_ylim(0.0, float(n_map_clusters))
+# Cluster 0 on top, matching the top-to-bottom order of every other figure in this file.
+ax_pol.invert_yaxis()
+ax_pol.set_yticks(np.arange(n_map_clusters) + 0.5)
+ax_pol.set_yticklabels([str(int(c)) for c in polarity_clusters],
+                       fontsize=das_params.PlotConfig().tick_size)
+ax_pol.set_ylabel("cluster id", fontsize=das_params.PlotConfig().label_size)
+ax_pol.tick_params(axis="both", labelsize=das_params.PlotConfig().tick_size)
+
+# The channel nearest the apex, marked on the row it belongs to. White with a dark edge: white
+# alone is 3.9:1 on the red and 4.4:1 on the blue, both above the WCAG large-text floor, and the
+# dark edge is what keeps it legible where a cell sits near the pale end of the range.
+for i, cluster_id in enumerate(polarity_clusters):
+    row_channels = np.sort(
+        polarity_frame.loc[polarity_frame["cluster_id"] == cluster_id, "channel"].unique())
+    nearest = int(np.argmin(np.abs(row_channels - apex_channel.loc[cluster_id])))
+    x_index = (nearest if polarity_map_compact
+               else channel_column[int(row_channels[nearest])])
+    ax_pol.plot(
+        x_index + 0.5, i + 0.5, marker="x", color="white", markersize=7.0,
+        markeredgewidth=1.8, markeredgecolor=(0.15, 0.15, 0.15, 0.85),
+        linestyle="none", zorder=5, clip_on=False,
+    )
+
+# Swatches are Rectangles, not Line2D markers: a Line2D marker at this scale reads as a
+# gridline. Anchored above the axes so no swatch lands inside the raster - the swatches are
+# themselves blue and red, so one inside the raster would corrupt any check that locates the
+# raster by its colours.
+polarity_handles = [
+    Rectangle((0, 0), 1, 1, color=POLARITY_BLUE, label="polarity +1  (kept as recorded)"),
+    Rectangle((0, 0), 1, 1, color=POLARITY_RED, label="polarity -1  (flipped for stacking)"),
+    plt.Line2D([], [], marker="x", linestyle="none", color="white", markeredgecolor="0.15",
+               markersize=9, markeredgewidth=1.8,
+               label="channel nearest the cluster apex"),
+]
+# ax_pol.legend(handles=polarity_handles, loc="lower left", bbox_to_anchor=(0.0, 1.005),
+#               ncol=3, fontsize=das_params.PlotConfig().legend_size, frameon=False)
+ax_pol.legend(
+    handles=polarity_handles,
+    loc="upper center",
+    bbox_to_anchor=(0.5, -0.16),
+    ncol=3,
+    fontsize=das_params.PlotConfig().legend_size,
+    frameon=False,
+    borderaxespad=0.0,
+    columnspacing=1.5,
+    handletextpad=0.5,
+)
+
+n_flipped_map = int((polarity_frame["polarity"] < 0).sum())
+# The agreement range in the title is computed from THIS table, not quoted from an earlier run.
+# A hard-coded range would go stale the moment the pipeline changes, and this figure's whole
+# point is the comparison against the 0.50 coin-flip level.
+agreements = []
+for cluster_id in polarity_clusters:
+    block = polarity_frame.loc[polarity_frame["cluster_id"] == cluster_id].sort_values("channel")
+    signs_row = np.sign(block["polarity"].to_numpy())
+    if signs_row.size > 1:
+        agreements.append(float((signs_row[1:] == signs_row[:-1]).mean()))
+agreement_note = (
+    f"Neighbour sign agreement {min(agreements):.2f}-{max(agreements):.2f} against 0.50 from a "
+    "coin flip: no spatial ordering along the cable."
+    if agreements else "Neighbour sign agreement: not computable with one trace per cluster."
+)
+ax_pol.set_title(
+    "Trace polarity applied by the XNCC alignment, per channel and cluster\n"
+    # f"{len(polarity_frame)} selected traces in {n_map_clusters} clusters, "
+    # f"{n_flipped_map} inverted ({100.0 * n_flipped_map / len(polarity_frame):.1f}%). "
+    f"{100.0 * n_flipped_map / len(polarity_frame):.1f}% of traces are inverted",
+    # f"{agreement_note}",
+    fontsize=das_params.PlotConfig().label_size,
+)
+
+fig_pol.tight_layout()
+polarity_map_png = os.path.join(OUTPUT_ROOT, "Polarity_map.png")
+fig_pol.savefig(polarity_map_png, dpi=150)
+plt.close(fig_pol)
+
+print(f"\nPolarity map written to {polarity_map_png}")
+print(f"  {n_map_clusters} clusters x {n_map_channels} distinct channels, "
+      f"{len(polarity_frame)} cells drawn")
+print(f"  inverted {n_flipped_map}/{len(polarity_frame)} "
+      f"({100.0 * n_flipped_map / len(polarity_frame):.1f}%)")
+print("  Per cluster: channels, inverted, neighbour sign agreement (0.50 = coin flip)")
+for i, cluster_id in enumerate(polarity_clusters):
+    block = polarity_frame.loc[polarity_frame["cluster_id"] == cluster_id].sort_values("channel")
+    signs = np.sign(block["polarity"].to_numpy())
+    agreement = float((signs[1:] == signs[:-1]).mean()) if signs.size > 1 else float("nan")
+    print(f"    cluster {int(cluster_id):2d}  {signs.size:4d} traces  "
+          f"{int((signs < 0).sum()):4d} inverted  agreement {agreement:.3f}")
 
 # %%

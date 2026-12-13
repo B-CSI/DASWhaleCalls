@@ -323,18 +323,39 @@ Each label carries its own peak in MAD units so nothing is hidden.
 
 ## 4. Outputs
 
-Per cluster, into `results/`:
+Everything this stage writes goes under `results/4_Note_stacking/`, a directory the driver
+derives from `SCRIPT_NAME` with `os.path.splitext` and creates with `os.makedirs(...,
+exist_ok=True)`. Nothing is written flat in `results/` any more, so the note stage cannot mix
+its products with those of the other four stages that share `./results`.
+
+Per cluster, into `results/4_Note_stacking/aligned_traces_and_correlation/` — the three figures
+about how the traces were aligned and whether the stack can be trusted:
+
+| File | Content |
+|---|---|
+| `4_note_cluster<N>_aligned_traces_and_correlation_marginal_as_horne_et_al_2025_fig_6.png` | Aligned traces, `cc` marginal, three stacks, convergence |
+| `4_note_cluster<N>_alignment_and_stack.png` | Delay per channel; superposed traces against the three stacks |
+| `4_note_cluster<N>_trace_trace_correlation_matrix_quality_control.png` | Pairwise `cc` matrix |
+
+Per cluster, into `results/4_Note_stacking/pilot_waveform_features/` — the two figures about the
+shape of the stacked pilot itself:
+
+| File | Content |
+|---|---|
+| `4_note_cluster<N>_instantaneous_attributes_of_the_pilot_as_horne_et_al_2025_fig_7.png` | Pilot, Hilbert envelope, instantaneous frequency |
+| `4_note_cluster<N>_pilot_spectrogram.png` | Spectrogram of the stacked pilot |
+
+Per cluster, into `results/4_Note_stacking/` (the root, not a subdirectory):
 
 | File | Content |
 |---|---|
 | `4_note_cluster<N>_cluster_picks_overview.png` | Filtered array with the cluster's picks and bounding box |
-| `4_note_cluster<N>_aligned_traces_and_correlation_marginal_as_horne_et_al_2025_fig_6.png` | Aligned traces, `cc` marginal, three stacks, convergence |
-| `4_note_cluster<N>_alignment_and_stack.png` | Delay per channel; superposed traces against the three stacks |
-| `4_note_cluster<N>_instantaneous_attributes_of_the_pilot_as_horne_et_al_2025_fig_7.png` | Pilot, Hilbert envelope, instantaneous frequency |
-| `4_note_cluster<N>_trace_trace_correlation_matrix_quality_control.png` | Pairwise `cc` matrix |
-| `4_note_cluster<N>_pilot_spectrogram.png` | Spectrogram of the stacked pilot |
 
-Aggregate, written only when `ONLY_CLUSTER is None`:
+This one stays in the root because it is not a view of the alignment or of the pilot: it shows
+the whole array and where the cluster sits in it, which is the orientation a reader needs before
+any of the figures above.
+
+Aggregate, into `results/4_Note_stacking/`, written only when `ONLY_CLUSTER is None`:
 
 | File | Content |
 |---|---|
