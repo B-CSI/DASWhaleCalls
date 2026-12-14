@@ -40,6 +40,7 @@ from src.stacking import (
     build_pilot,
     correlate_and_stack,
     instantaneous_attributes,
+    xcorr_delay,
 )
 
 from src.signal_functions import SigFilt_HP, SigFilt_LP, CMremover
@@ -59,6 +60,9 @@ __all__ = [
     "note_attributes",
     "stack_quality",
     "make_tables",
+    "hyperbola_arrival_time",
+    "offpick_candidate_channels",
+    "extend_pool_with_offpick",
 ]
 
 # The three stacking estimators, in the order they are reported everywhere: CSV rows, figure
@@ -896,7 +900,7 @@ def stack_quality(pilots, n_before, methods=STACK_METHODS):
 # %% TABLES
 def make_tables(cluster_id, stack_channels, stack_picks, snr_single, cc_values, delays,
                 polarity, selected, stack_stats, decay_stats, cc_pair_median, max_delay,
-                cc_threshold, fmin_filt, fmax_filt):
+                cc_threshold, fmin_filt, fmax_filt, is_extra=None):
     """Assemble the per-channel and per-stack output tables.
 
     Parameters
@@ -930,6 +934,11 @@ def make_tables(cluster_id, stack_channels, stack_picks, snr_single, cc_values, 
         Selection threshold that produced `selected`.
     fmin_filt, fmax_filt : float
         Analysis band [Hz], used to flag impossible raw frequency extremes.
+    is_extra : np.ndarray, optional
+        Boolean mask, True on the traces that were NOT picked by KVP but added to the pool by the
+        off-pick extension (see ``extend_pool_with_offpick``). Exported as ``is_extra_channel`` so a
+        reader can tell which rows came from the hyperbola-predicted arrivals. Defaults to None,
+        which writes an all-False column (the picked-only case).
 
     Returns
     -------
@@ -954,6 +963,8 @@ def make_tables(cluster_id, stack_channels, stack_picks, snr_single, cc_values, 
     note descriptor; with SE and |t| attached, every reader can see that it is not measurable
     here.
     """
+    if is_extra is None:
+        is_extra = np.zeros(len(stack_channels), dtype=bool)
     stacking_table = pd.DataFrame({
         "cluster_id": cluster_id,
         "channel": stack_channels,
@@ -964,6 +975,7 @@ def make_tables(cluster_id, stack_channels, stack_picks, snr_single, cc_values, 
         "delay_s": delays,
         "polarity": polarity,
         "selected": selected,
+        "is_extra_channel": np.asarray(is_extra, dtype=bool),
     })
 
     summary_rows = []
@@ -1013,3 +1025,268 @@ def make_tables(cluster_id, stack_channels, stack_picks, snr_single, cc_values, 
             "decay_at_array_edge": bool(note["decay_is_edge"]),
         })
     return stacking_table, pd.DataFrame(summary_rows)
+
+
+# %% OFF-PICK CHANNEL EXTENSION
+# These three functions implement the optional extension of the stack pool with channels that
+# the cluster's hyperbola covers but KVP never picked. They are pure (no matplotlib, no I/O) so
+# the geometry and the correlation test can be reasoned about and tested on their own. The
+# driver 4_Note_stacking_v1.py calls them once per cluster, BEFORE align_and_stack, so the
+# extra channels enter the single correlate-and-stack pass rather than triggering a second one.
+def hyperbola_arrival_time(t0, y0, vapp, channel_distance):
+    """Predicted arrival time of a cluster's hyperbola at a given channel distance.
+
+    Parameters
+    ----------
+    t0 : float
+        Apex two-way time of the fit [s].
+    y0 : float
+        Apex channel distance [m].
+    vapp : float
+        Apparent velocity of the moveout [m/s].
+    channel_distance : float or np.ndarray
+        Distance along the cable of the channel(s) to evaluate [m].
+
+    Returns
+    -------
+    float or np.ndarray
+        Predicted arrival time [s], ``t0 + sqrt(((y0 - d) / vapp)**2 + t0**2)``.
+
+    Notes
+    -----
+    This is Eq. 2 of the paper solved for time. The fit is reported in the pick table as
+    ``y0`` [m], ``t0`` [s] and ``vapp`` [m/s], all constant within a cluster, so the predicted
+    arrival of any channel is available without refitting. At the apex (d = y0) it returns
+    ``2 * t0``, the vertex of the fitted hyperbola; the offset is what places a channel that was
+    never picked on the same moveout the picked channels already follow.
+    """
+    d = np.asarray(channel_distance, dtype=float)
+    return t0 + np.sqrt(((y0 - d) / vapp) ** 2 + t0 ** 2)
+
+
+def offpick_candidate_channels(picked_channels, all_channels, apex_channel, margin_channels):
+    """Channels inside +/- margin of the apex that KVP did not pick.
+
+    Parameters
+    ----------
+    picked_channels : array-like
+        Channels already picked by KVP for this cluster.
+    all_channels : array-like
+        Every channel index of the array (the full row range).
+    apex_channel : float
+        Apex channel (``y0 / dx``).
+    margin_channels : float
+        Half-width of the apex window, in CHANNELS (``marginBB_y / dx``).
+
+    Returns
+    -------
+    np.ndarray
+        Sorted integer channels that are within the apex window and NOT already picked. Empty
+        when the window holds no unpicked channel.
+
+    Notes
+    -----
+    The margin is applied in channels because the channel spacing is uniform; the driver
+    converts the metre parameter ``marginBB_y`` once. Off-pick study is restricted to this
+    window on purpose: outside it there is no hyperbola-supported reason to expect a readable
+    arrival, and scanning the whole cable would only add cost and false positives.
+    """
+    picked = np.asarray(picked_channels, dtype=int)
+    lo = apex_channel - margin_channels
+    hi = apex_channel + margin_channels
+    inside = np.asarray(all_channels, dtype=int)
+    inside = inside[(inside >= lo) & (inside <= hi)]
+    return np.setdiff1d(inside, picked, assume_unique=False)
+
+
+def extend_pool_with_offpick(data_filt, base_windows, cluster_picks, fs,
+                             original_channel_start, distance, dx,
+                             margin_channels, cc_threshold, extend_max_lag_s,
+                             window_s, before_s):
+    """Append off-pick channels that correlate with the pilot to the extraction pool.
+
+    Parameters
+    ----------
+    data_filt : np.ndarray
+        Filtered array, shape (n_channels, n_samples).
+    base_windows : dict
+        Output of ``extract_windows`` for the picked channels. Its ``signal_t`` defines the
+        common time axis (t = 0 at the reference pick) every returned trace is resampled to.
+    cluster_picks : pandas.DataFrame
+        Picks of one cluster (after ``map_picks_to_array``); needs "y0", "t0", "vapp".
+    fs : float
+        Sampling rate [Hz].
+    original_channel_start : float
+        Channel number of array row 0.
+    distance : np.ndarray
+        Distance along the cable per array row [m].
+    dx : float
+        Channel spacing [m].
+    margin_channels : float
+        Apex half-window in channels for the off-pick search.
+    cc_threshold : float
+        A candidate is kept only when |cc| against the pilot reaches this value.
+    extend_max_lag_s : float
+        Delay search ceiling for the candidates [s].
+    window_s, before_s : float
+        Extraction window for the candidates [s]. The driver passes 2 * Stack_Tw with the
+        original Stack_Tw_before, so the doubled window keeps the same pre-pick lead as the base
+        and merely extends the post-pick tail; the base window then always fits inside it.
+
+    Returns
+    -------
+    dict
+        ``signal_matrix`` and ``signal_channels``: the base pool with the accepted candidates
+        appended (sorted by channel). ``is_extra``: boolean mask, True on the appended rows.
+        ``picks``: the base ``cluster_picks`` with one synthetic row appended per accepted
+        candidate, sorted by channel to match the matrix rows. The synthetic rows carry the
+        predicted arrival in ``concat_sample`` / ``t_concat_rel`` and NaN in the pick-only columns,
+        so the per-channel table can be assembled without a separate join. ``n_candidates``: how
+        many channels were tested. ``accepted``: DataFrame of the kept candidates (channel,
+        predicted time, cc, delay). Empty when none pass. ``all_cc``: DataFrame (channel, cc) of
+        every candidate that reached the correlation step, including the rejected ones, so a
+        caller can inspect the |cc| distribution to see WHY channels fell below the threshold.
+
+    Notes
+    -----
+    Each candidate is correlated against the reference pilot (the median pilot of the picked
+    pool) over the DOUBLE window, with the predicted hyperbolic arrival as the t = 0 anchor.
+    The trace is then resampled onto the base time axis so it can be stacked with the picked
+    traces, which live on the single window. A candidate whose accepted window would not fit
+    inside the array is skipped rather than raising, because the array edge is a property of
+    where the cluster sits, not of the candidate's coherence.
+
+    This is a pre-filter, not the final selection: the accepted candidates still go through the
+    full correlate-and-stack pass, where the evolving pilot re-tests them alongside the picked
+    traces. Keeping only |cc| >= cc_threshold here stops the pool from growing with channels
+    that carry no arrival.
+    """
+    from src.stacking import shift_traces
+
+    base_matrix = np.asarray(base_windows["signal_matrix"], dtype=float)
+    base_channels = np.asarray(base_windows["signal_channels"], dtype=int)
+    base_signal_t = np.asarray(base_windows["signal_t"], dtype=float)
+    base_n = base_signal_t.size
+    dt = 1.0 / fs
+
+    # build_pilot returns (pilot, coherence) for mean and pws but the BARE pilot array for median
+    # (median_stack returns a single array), so the result is not always a 2-tuple. Unpack by
+    # type rather than assuming a pair, or the median pilot comes out as None.
+    pilot_out = build_pilot(base_matrix, method="median")
+    pilot = pilot_out[0] if isinstance(pilot_out, tuple) else pilot_out
+    pilot = np.asarray(pilot, dtype=float).ravel()
+    picked_channels = base_channels
+
+    y0 = float(cluster_picks["y0"].iloc[0])
+    t0 = float(cluster_picks["t0"].iloc[0])
+    vapp = float(cluster_picks["vapp"].iloc[0])
+    apex_channel = y0 / dx
+
+    candidates = offpick_candidate_channels(
+        picked_channels, np.arange(data_filt.shape[0]) + int(original_channel_start),
+        apex_channel, margin_channels,
+    )
+
+    n_ext = int(round(window_s * fs)) + 1
+    n_before_ext = int(round(before_s * fs))
+    half_base = (base_n - 1) // 2
+
+    # The pilot lives on the base (single) window; the candidates are extracted over the double
+    # window. To correlate them, the pilot is resampled onto the double window by nearest
+    # interpolation. The candidate's predicted arrival sits at its own t = 0 (sample
+    # n_before_ext), which maps to the pilot's t = 0 (sample half_base), so the pilot sample
+    # nearest double-window position k is the base sample half_base + (k - n_before_ext).
+    pilot_double = pilot[
+        np.clip(half_base + (np.arange(n_ext) - n_before_ext), 0, base_n - 1)
+    ]
+
+    extra_rows = []
+    extra_channels = []
+    accepted_rows = []
+    # |cc| of EVERY candidate that reached the correlation step (before the threshold cut), so a
+    # caller can see WHY channels were rejected, not just how many passed. A channel that failed
+    # the array-edge or noise-scale guard never gets a cc and is not recorded here.
+    all_cc = []
+    for channel in candidates:
+        channel_idx = int(channel) - int(original_channel_start)
+        if not 0 <= channel_idx < data_filt.shape[0]:
+            continue
+        d_channel = distance[0] + channel_idx * dx
+        t_pred = float(hyperbola_arrival_time(t0, y0, vapp, d_channel))
+        center_idx = int(round(t_pred * fs))
+        idx_start = center_idx - n_before_ext
+        idx_end = idx_start + n_ext
+        if idx_start < 0 or idx_end > data_filt.shape[1]:
+            continue
+        trace_ext = np.asarray(data_filt[channel_idx, idx_start:idx_end], dtype=float)
+
+        scale = trace_noise_scale(trace_ext.reshape(1, -1), n_before_ext)
+        scale = float(scale[0]) if np.ndim(scale) else float(scale)
+        if not np.isfinite(scale) or scale <= 0:
+            continue
+        trace_norm = trace_ext / scale
+
+        _, _, cc, delay = xcorr_delay(
+            trace_norm, pilot_double, fs, max_delay=extend_max_lag_s, mode="normal",
+        )
+        all_cc.append({"channel": int(channel), "cc": float(cc)})
+        if abs(cc) < cc_threshold:
+            continue
+
+        # Resample the double-window trace onto the base axis. Both windows share the same time
+        # origin (the candidate's predicted arrival == the base window's t = 0), so the base
+        # window's sample span [0, base_n) maps to the SAME sample indices in the extended trace.
+        # The crop is therefore [0, base_n): the trailing Stack_Tw_before samples of the extended
+        # window are dropped and the leading half_base samples are kept, which is exactly the base
+        # window's coverage. The extra pre-pick lead of the double window only served to widen the
+        # correlation search; it is not part of the stacked trace.
+        aligned_ext = shift_traces(trace_norm.reshape(1, -1), np.array([delay]), fs)[0]
+        if base_n > n_ext:
+            continue
+        extra_rows.append(aligned_ext[:base_n])
+        extra_channels.append(int(channel))
+        accepted_rows.append({
+            "channel": int(channel),
+            "t_pred": t_pred,
+            "cc": float(cc),
+            "delay_s": float(delay),
+        })
+
+    ordered_picks = cluster_picks.sort_values("Channel").reset_index(drop=True)
+    if extra_rows:
+        signal_matrix = np.vstack([base_matrix, np.vstack(extra_rows)])
+        signal_channels = np.concatenate([base_channels, np.asarray(extra_channels, dtype=int)])
+        is_extra = np.concatenate([
+            np.zeros(base_channels.size, dtype=bool),
+            np.ones(len(extra_rows), dtype=bool),
+        ])
+        # One synthetic pick row per accepted candidate, so the pick table has one row per matrix
+        # row. The predicted arrival is the candidate's only time reference, so it goes into
+        # concat_sample / t_concat_rel; the KVP-only columns are NaN because no KVP pick exists.
+        extra_picks = pd.DataFrame({
+            "Channel": np.asarray(extra_channels, dtype=int),
+            "concat_sample": [int(round(r["t_pred"] * fs)) for r in accepted_rows],
+            "t_concat_rel": [float(r["t_pred"]) for r in accepted_rows],
+        })
+        picks_all = pd.concat([ordered_picks, extra_picks], ignore_index=True)
+        order = np.argsort(signal_channels, kind="stable")
+        signal_matrix = signal_matrix[order]
+        signal_channels = signal_channels[order]
+        is_extra = is_extra[order]
+        picks_all = picks_all.iloc[order].reset_index(drop=True)
+    else:
+        signal_matrix = base_matrix
+        signal_channels = base_channels
+        is_extra = np.zeros(base_channels.size, dtype=bool)
+        picks_all = ordered_picks
+
+    return {
+        "signal_matrix": signal_matrix,
+        "signal_channels": signal_channels,
+        "is_extra": is_extra,
+        "picks": picks_all,
+        "n_candidates": int(candidates.size),
+        "accepted": pd.DataFrame(accepted_rows,
+                                 columns=["channel", "t_pred", "cc", "delay_s"]),
+        "all_cc": pd.DataFrame(all_cc, columns=["channel", "cc"]),
+    }

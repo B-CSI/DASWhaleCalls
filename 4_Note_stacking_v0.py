@@ -658,7 +658,7 @@ def plot_pilot_spectrogram(cluster_id, pilot, fs, fmin, fmax, plot_config, outpu
         f"NFFT={NFFT_spect} (overlap: {int(das_params.overlap_bin * 100)}%)",
         fontsize=plot_config.title_size,
     )
-    ax.set_ylim(fmin, fmax)
+    # ax.set_ylim(fmin, fmax)
     ax.tick_params(axis="both", labelsize=plot_config.tick_size)
     cbar = fig.colorbar(im, ax=ax, pad=0.02)
     cbar.set_label("PSD [dB re 1A$^2$/Hz]", fontsize=plot_config.label_size)

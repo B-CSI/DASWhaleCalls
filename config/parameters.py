@@ -126,6 +126,10 @@ pilot_n_channels = 20           # Traces used to seed the initial pilot (K)
 pilot_min_snr = 3.0             # Min single-trace SNR to be eligible as pilot seed
 stack_fmin = 10.0               # Lower band of the PWS coherence [Hz]
 stack_fmax = 30.0               # Upper band of the PWS coherence [Hz]
+# Window geometry of the extracted traces. The extraction margin is deliberately zero: see
+# src.note_stacking.extract_windows for the measurement that established it.
+Stack_Tw = 1.5                  # [s] length of each extracted trace
+Stack_Tw_before = 0.3           # [s] kept before the KVP pick
 Note_Tw = 1.2                   # [s] Note window for characterisation, centred on the
                                 # Hilbert envelope maximum of the median pilot
 # Normalised envelope level marking the note's onset and offset, from note_decay_db.
@@ -155,6 +159,22 @@ decay_hold_s = 0.10               # [s] Hold required for a decay-threshold cros
 note_min_duration_s = 0.05        # [s] Minimum duration of the note interval
 sound_speed_water = 1500.0      # [m/s] c used to bound the delay search by geometry
 channel_spacing_m = 10.0        # [m] dx between consecutive channels
+# OFF-PICK CHANNEL EXTENSION [used by 4_Note_stacking_v1]:
+# When True, channels that lie within +/- marginBB_y of the cluster apex but were NOT picked
+# by KVP are added to the correlation pool, using the hyperbolic fit's predicted arrival time
+# as their reference pick. They enter the SAME single correlate-and-stack pass as the picked
+# channels (no second pass), and only those whose |cc| clears cc_threshold join the stack, so
+# the stack can only improve. The extra channels are extracted over a window twice as long as
+# the picked ones (2*Stack_Tw) so the predicted-time error fits inside the delay search; the
+# pre-pick lead stays Stack_Tw_before so the doubled window still contains the base window
+# centred on the predicted arrival. When False the pipeline is exactly the v0 behaviour:
+# picked channels only.
+extend_stack_off_pick = False   # Add unpicked in-apex channels to the stack pool
+# Delay ceiling for the off-pick channels. The picked channels derive their delay window from
+# the cluster fit RMSE (max_lag_from_fit_rmse), but an off-pick channel has no KVP pick, so
+# its only reference is the fit itself and its error can be larger. This is a fixed ceiling
+# for those channels; it does not touch the picked-channel window.
+extend_max_lag_s = 0.40         # [s] Delay search ceiling for off-pick channels
 
 # %% Derivated params and others
 # PLOTTING PARAMETERS
